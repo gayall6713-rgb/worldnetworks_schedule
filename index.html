@@ -198,6 +198,8 @@ body:not(.role-admin):not(.role-staff) .exp-btn{display:none!important}
 .stat-card{background:#f8f9fa;border:1px solid #e9ecef;border-left:4px solid #adb5bd;border-radius:8px;padding:8px 10px}
 .stat-card b{display:block;font-size:1.05rem;margin-top:2px}.stat-card small{color:#868e96;font-size:.72rem}
 #logModal table{min-width:0;font-size:.8rem}#logModal td,#logModal th{padding:6px 5px}
+#chgModal{z-index:70}#chgModal table{min-width:0;font-size:.8rem}#chgModal td,#chgModal th{padding:6px 5px;vertical-align:top}#chgModal td.chg-v{max-width:220px;white-space:pre-wrap;word-break:break-all}
+.chg-k{display:inline-block;border-radius:10px;padding:1px 7px;font-size:.72rem;font-weight:bold;white-space:nowrap}
 #viewNotice{display:none;background:#fff3bf;border:1px solid #fcc419;color:#7c5800;border-radius:8px;padding:10px 12px;font-size:.85rem;margin-bottom:12px}
 body.role-view #viewNotice{display:block}
 #syncStatus{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(33,37,41,.92);color:#fff;padding:12px 22px;border-radius:24px;font-size:.95rem;z-index:400;font-weight:bold;display:none;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:90vw;text-align:center}
@@ -564,7 +566,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1127-달력수정</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1130-변경이력</div>
   </form>
 </div>
 <div id="expModal" class="modal" style="z-index:70;">
@@ -688,6 +690,22 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="table-responsive" style="max-height:60vh;overflow:auto;"><table><thead><tr><th>시각</th><th>이름</th><th>권한</th><th>결과</th><th>기기</th></tr></thead><tbody id="logBody"></tbody></table></div>
   </div>
 </div>
+<div id="chgModal" class="modal">
+  <div class="modal-box" style="max-width:860px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
+      <h4 style="margin:0;font-size:1.15rem;color:var(--primary);">📝 변경 이력 <span id="chgTitle" style="font-weight:normal;font-size:.85rem;color:#888;"></span></h4>
+      <button type="button" onclick="$('chgModal').classList.remove('show')" style="background:none;border:none;font-size:1.2rem;cursor:pointer;">✖</button>
+    </div>
+    <div class="filter-bar" style="margin-bottom:8px;">
+      <select id="chgWho" class="filter-sel"><option value="">전체 작업자</option></select>
+      <select id="chgKind" class="filter-sel"><option value="">전체 작업</option><option>등록</option><option>수정</option><option>상태변경</option><option>사진</option><option>삭제</option></select>
+      <input type="search" id="chgQ" class="filter-sel" placeholder="고객명·항목 검색" style="min-width:140px;">
+      <button type="button" class="btn btn-mini btn-reset" id="chgReload">🔄 새로고침</button>
+    </div>
+    <div id="chgInfo" class="hint" style="margin:0 0 6px;"></div>
+    <div class="table-responsive" style="max-height:62vh;overflow:auto;"><table><thead><tr><th>시각</th><th>작업자</th><th>작업</th><th>고객명</th><th>항목</th><th>이전 값</th><th>바뀐 값</th></tr></thead><tbody id="chgBody"></tbody></table></div>
+  </div>
+</div>
 <div id="pwModal" class="modal">
   <form class="modal-box" id="pwForm" style="max-width:360px;">
     <h4 style="margin:0 0 12px;">🔑 내 비밀번호 바꾸기</h4>
@@ -697,7 +715,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1127-달력수정</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1130-변경이력</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -1485,6 +1503,10 @@ function applyRole() {
     const st = document.createElement('button'); st.type = 'button'; st.className = 'ub-btn'; st.textContent = '📊 현황표';
     st.onclick = openStats; box.appendChild(st);
   }
+  if (canEdit()) {
+    const cg = document.createElement('button'); cg.type = 'button'; cg.className = 'ub-btn'; cg.textContent = '📝 변경 이력';
+    cg.onclick = () => openChangeLog(); box.appendChild(cg);
+  }
   box.append(sw, pw, lo);
   lockView(document);
   if (!canEdit() && document.querySelector('#tab-people.active')) switchTab('calendar');
@@ -2162,6 +2184,52 @@ function renderLoginLog() {
 $('logWho').addEventListener('change', renderLoginLog);
 $('logKind').addEventListener('change', renderLoginLog);
 $('logReload').onclick = openLoginLog;
+
+/* ===== 변경 이력: 누가 언제 무엇을 바꿨는지 (관리자·직원만, 협력업체·보기 권한은 볼 수 없음) =====
+   기록은 구글 서버가 저장할 때 '변경이력' 시트에 남깁니다. (2026-11-30부터 기록) */
+let chgLog = [], chgFor = null;
+const CHG_COLOR = { '등록': '#d3f9d8', '수정': '#e7f5ff', '상태변경': '#fff3bf', '사진': '#f3f0ff', '삭제': '#ffe3e3' };
+async function openChangeLog(id, name) {
+  if (!canEdit()) return;
+  chgFor = id || null;
+  $('chgTitle').textContent = id ? `· ${name || '이름 없음'} 일정` : '(최근 1000건)';
+  $('chgModal').classList.add('show');
+  $('chgInfo').textContent = '불러오는 중...'; $('chgBody').innerHTML = '';
+  try {
+    const j = await api('changeLog', id ? { id, limit: 500 } : { limit: 1000 });
+    if (!j || !j.ok) { $('chgInfo').textContent = (j && j.error) || '불러오지 못했습니다. (구글 서버가 예전 버전이면 이 기능이 없습니다)'; return; }
+    chgLog = j.log || [];
+    const who = $('chgWho'), cur = who.value;
+    who.innerHTML = '<option value="">전체 작업자</option>';
+    [...new Set(chgLog.map(x => x.name).filter(Boolean))].sort().forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; who.appendChild(o); });
+    who.value = [...who.options].some(o => o.value === cur) ? cur : '';
+    renderChangeLog();
+  } catch (e) { if (e.message !== 'AUTH' && e.message !== 'FORBIDDEN') $('chgInfo').textContent = '서버에 연결하지 못했습니다.'; }
+}
+function renderChangeLog() {
+  const who = $('chgWho').value, kind = $('chgKind').value, q = $('chgQ').value.trim().toLowerCase();
+  const rows = chgLog.filter(x => (!who || x.name === who) && (!kind || x.kind === kind) &&
+    (!q || [x.customer, x.field, x.before, x.after].join(' ').toLowerCase().includes(q)));
+  const body = $('chgBody'); body.innerHTML = '';
+  if (!rows.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.className = 'empty'; td.textContent = chgLog.length ? '조건에 맞는 기록이 없습니다.' : '아직 기록이 없습니다. (2026-11-30 이후 저장한 내용부터 기록됩니다)'; tr.appendChild(td); body.appendChild(tr); }
+  rows.forEach(x => {
+    const tr = document.createElement('tr');
+    const cell = (t, cls) => { const td = document.createElement('td'); td.textContent = t || ''; if (cls) td.className = cls; tr.appendChild(td); return td; };
+    cell(x.at);
+    const w = cell(x.name); if (x.device) w.title = x.device + (x.role ? ' · ' + x.role : '');
+    const k = cell(''); const b = document.createElement('span'); b.className = 'chg-k'; b.textContent = x.kind; b.style.background = CHG_COLOR[x.kind] || '#f1f3f5'; k.appendChild(b);
+    const c = cell(x.customer);
+    if (!chgFor && x.id && schedules.some(s => s.id === x.id)) { c.style.cssText = 'color:var(--primary);text-decoration:underline;cursor:pointer'; c.title = '이 일정의 변경 이력만 보기'; c.onclick = () => openChangeLog(x.id, x.customer); }
+    cell(x.field); cell(x.before, 'chg-v'); cell(x.after, 'chg-v');
+    if (x.kind === '삭제') tr.style.background = '#fff5f5';
+    body.appendChild(tr);
+  });
+  $('chgInfo').textContent = `${rows.length}건 표시` + (chgFor ? '' : ' · 고객명을 누르면 그 일정의 이력만 봅니다') + ' · 작업자 이름에 손가락을 올리면 사용 기기가 보입니다';
+}
+$('chgWho').addEventListener('change', renderChangeLog);
+$('chgKind').addEventListener('change', renderChangeLog);
+$('chgQ').addEventListener('input', renderChangeLog);
+$('chgReload').onclick = () => openChangeLog(chgFor, chgFor ? (schedules.find(s => s.id === chgFor) || {}).customer : '');
 
 /* 로그인 화면: 다른 사람으로 로그인 (저장된 이름·비밀번호 지우기) */
 $('loginOther').onclick = () => {
@@ -4918,7 +4986,10 @@ function renderDetail() {
   }
   row('담당 기사', [s.engineer || '미배정', s.engPhone].filter(Boolean).join('  '), tel(s.engPhone) ? [qa('call', 'tel:' + tel(s.engPhone), '📞 기사 전화'), Object.assign(document.createElement('button'), { type: 'button', className: 'qbtn sms', textContent: '💬 기사 문자', onclick: () => openSms(s.id, 'engineer') })] : null);
   if (s.partner) { const pe = employees.find(e => e.name === s.partner); row('🤝 협력업체', [s.partner, pe && pe.phone].filter(Boolean).join('  '), pe && tel(pe.phone) ? [qa('call', 'tel:' + tel(pe.phone), '📞 업체 전화'), Object.assign(document.createElement('button'), { type: 'button', className: 'qbtn sms', textContent: '💬 업체 문자', onclick: () => openSms(s.id, 'partner') })] : null); }
-  if (s.updatedBy) row('최종 수정', `${s.updatedBy} · ${s.updatedAt || ''}`);
+  if (canEdit()) {
+    const hb = document.createElement('button'); hb.type = 'button'; hb.className = 'qbtn'; hb.textContent = '📝 변경 이력'; hb.onclick = () => openChangeLog(s.id, s.customer);
+    row('최종 수정', s.updatedBy ? `${s.updatedBy} · ${s.updatedAt || ''}` : '기록 없음', [hb]);
+  }
   row('방문 후 기록', s.report ? s.report + (s.reportAt ? `\n(${s.reportAt} 기록)` : '') : '');
   if (s.photoReportUrl && safeUrl(s.photoReportUrl) && canEdit()) { const a = document.createElement('a'); a.className = 'qbtn'; a.href = safeUrl(s.photoReportUrl); a.target = '_blank'; a.rel = 'noopener'; a.textContent = '📂 사진대지 열기'; row('📑 사진대지', s.photoReportAt ? `${s.photoReportAt} 저장` : '저장됨', [a]); }
   lockView(body);
