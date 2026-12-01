@@ -578,7 +578,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1201-증빙3종</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1201-날짜수정</div>
   </form>
 </div>
 <div id="expModal" class="modal" style="z-index:70;">
@@ -727,7 +727,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1201-증빙3종</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1201-날짜수정</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -1407,7 +1407,19 @@ function normVisit(v) {
   // 한국 시간 자정(00:00)은 날짜만 입력된 일정 → '시간 미정'으로 표시
   return local.endsWith('T00:00') ? local.slice(0, 10) : local;
 }
-function ensureIds() { schedules.forEach(s => { if (!s.id) s.id = uid(); if (s.visit) s.visit = normVisit(s.visit); if (s.status) s.status = normStage(s.status); }); }
+/* 구글 시트가 날짜 칸을 '2026-11-15T15:00:00.000Z'(세계 표준시) 모양으로 돌려줄 때가 있어 한국 날짜 'YYYY-MM-DD'로 바꿈 */
+const DAY_KEY = k => k === 'installDate' || k === 'receiptDate' || /(PaidAt|RcAt)$/.test(k);
+function normDay(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const t = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const m = t.match(/^(\d{4})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/);
+  if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  const d = new Date(t);
+  if (isNaN(d)) return t;
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function ensureIds() { schedules.forEach(s => { if (!s.id) s.id = uid(); if (s.visit) s.visit = normVisit(s.visit); if (s.status) s.status = normStage(s.status); Object.keys(s).forEach(k => { if (DAY_KEY(k) && s[k]) s[k] = normDay(s[k]); }); }); }
 ensureIds();
 
 let isSyncing = false;
@@ -3417,8 +3429,9 @@ function rcNextDay() {
 }
 /* 예전 방식(일정 전체 한 번 '발급 완료')으로 체크된 건은 발급된 것으로 봄 */
 function rcState(s, k) {
-  if (s[k + 'Rc'] !== undefined && s[k + 'Rc'] !== null) return { st: s[k + 'Rc'] || '', at: s[k + 'RcAt'] || '' };
-  if (isCashRc(s.receiptType) && s.receiptIssued && (!s.receiptDate || !s[k + 'PaidAt'] || s[k + 'PaidAt'] <= s.receiptDate)) return { st: '발급', at: s.receiptDate || '' };
+  if (s[k + 'Rc'] !== undefined && s[k + 'Rc'] !== null) return { st: s[k + 'Rc'] || '', at: normDay(s[k + 'RcAt']) };
+  const rd = normDay(s.receiptDate), pd = normDay(s[k + 'PaidAt']);
+  if (isCashRc(s.receiptType) && s.receiptIssued && (!rd || !pd || pd <= rd)) return { st: '발급', at: rd };
   return { st: '', at: '' };
 }
 function rcRows() {
@@ -3430,7 +3443,7 @@ function rcRows() {
       const amt = toNum(s[k]); if (!amt) return;
       const m = s[k + 'Method'] || '';
       if (m === '카드') return;
-      const paidAt = s[k + 'PaidAt'] || '';
+      const paidAt = normDay(s[k + 'PaidAt']);
       const st = rcState(s, k);
       const vt = s.vatType === '없음' ? 0 : amt - Math.round(amt / 1.1);
       const totalDeal = grandOf(s) || amt;
