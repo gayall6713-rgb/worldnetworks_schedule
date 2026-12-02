@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1202-세금계산서</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1202-등록증인식</div>
   </form>
 </div>
 <div id="bizModal" class="modal" style="z-index:72;">
@@ -613,10 +613,11 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
       <div><label>담당자 · 연락처 (선택)</label><input type="text" data-bz="bizManager"></div>
       <div><label>품목 (계산서에 적을 내용)</label><input type="text" data-bz="bizGoods" placeholder="비우면 '창호공사'"></div>
       <div class="full biz-cert">
-        <button type="button" class="btn btn-mini btn-reset" id="bizMCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기</button>
+        <button type="button" class="btn btn-mini btn-reset" id="bizMCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기 (자동 입력)</button>
         <input type="file" id="bizMCertFile" accept="image/*,.heic,.heif,.pdf" style="display:none;">
         <span id="bizMCertInfo" class="hint" style="margin:0;"></span></div>
     </div>
+    <div id="bizMHint" class="hint" style="margin-top:8px;"></div>
     <label class="chk" style="margin-top:10px;"><input type="checkbox" id="bizMAll" checked> 같은 사업자번호의 다른 일정에도 똑같이 반영</label>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button type="button" class="btn btn-submit" id="bizMSave" style="margin:0;">💾 저장</button>
@@ -770,7 +771,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1202-세금계산서</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1202-등록증인식</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -1026,7 +1027,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
                   <div><label>담당자 · 연락처 (선택)</label><input type="text" id="bizManager" placeholder="예: 김과장 010-0000-0000"></div>
                   <div><label>품목 (계산서에 적을 내용)</label><input type="text" id="bizGoods" placeholder="비우면 '창호공사'"></div>
                   <div class="full biz-cert"><input type="hidden" id="bizCertUrl"><input type="hidden" id="bizCertName">
-                    <button type="button" class="btn btn-mini btn-reset" id="bizCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기</button>
+                    <button type="button" class="btn btn-mini btn-reset" id="bizCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기 (자동 입력)</button>
                     <input type="file" id="bizCertFile" accept="image/*,.heic,.heif,.pdf" style="display:none;">
                     <span id="bizCertInfo" class="hint" style="margin:0;"></span></div>
                 </div>
@@ -3809,9 +3810,101 @@ $('bizNo').addEventListener('change', () => {
 $('bizCertBtn').onclick = () => $('bizCertFile').click();
 $('bizCertFile').onchange = async () => {
   const f = $('bizCertFile').files[0]; $('bizCertFile').value = '';
-  const r = await uploadBizCert(f, $('bizName').value.trim() || $('customer').value.trim());
-  if (r) { $('bizCertUrl').value = r.url; $('bizCertName').value = r.name; updBizBox(); }
+  await bizCertPicked(f, {
+    get: k => $(k).value.trim(), set: (k, v) => { $(k).value = v; },
+    say: t => { $('bizHint').textContent = t; }, label: $('customer').value.trim(),
+    cert: r => { $('bizCertUrl').value = r.url; $('bizCertName').value = r.name; updBizBox(); updRcIdBox(); }
+  });
 };
+
+/* ===== 사업자등록증 글자 읽기 → 사업자 정보 자동 입력 ===== */
+const bzLab = w => w.split('').map(c => c.replace(/[()]/g, '\\$&')).join('\\s*');
+function parseBizCert(text) {
+  const raw = String(text || '').replace(/[：;]/g, ':').replace(/\r/g, '');
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+  const out = {};
+  const after = (re, line) => { const m = line.match(re); return m ? line.slice(m.index + m[0].length).replace(/^[\s:.\-|]+/, '').trim() : ''; };
+  const isLabel = l => new RegExp('^(' + ['등록번호', '상호', '법인명', '대표자', '성명', '생년월일', '개업연월일', '법인등록번호', '사업장소재지', '본점소재지', '사업의종류', '발급사유', '공동사업자', '사업자단위', '전자세금계산서', '전자우편'].map(bzLab).join('|') + ')').test(l);
+  // 등록번호
+  const no = raw.match(/(\d{3})\s*[-–—~]\s*(\d{2})\s*[-–—~]\s*(\d{5})/) || raw.replace(/\s/g, '').match(/등록번호[:]?(\d{10})/);
+  if (no) out.bizNo = no[3] ? `${no[1]}-${no[2]}-${no[3]}` : fmtBizNo(no[1]);
+  lines.forEach((l, i) => {
+    let v;
+    if (!out.bizName && (v = after(new RegExp(bzLab('법인명') + '(\\s*\\(\\s*' + bzLab('단체명') + '\\s*\\))?|^' + bzLab('상호') + '(\\s*\\(\\s*' + bzLab('법인명') + '\\s*\\))?'), l))) out.bizName = v.split(/\s{2,}|\s+(?=대\s*표|성\s*명)/)[0].trim();
+    if (!out.bizCeo && (v = after(new RegExp(bzLab('대표자') + '|^' + bzLab('성명')), l))) {
+      v = v.split(new RegExp(bzLab('생년월일') + '|' + bzLab('법인등록번호') + '|' + bzLab('주민') + '|\\d'))[0].trim();
+      if (/^[가-힣](\s?[가-힣]){1,4}$/.test(v)) v = v.replace(/\s/g, '');
+      if (v) out.bizCeo = v;
+    }
+    if (!out.bizAddr && (v = after(new RegExp(bzLab('사업장소재지') + '|' + bzLab('사업장') + '\\s*' + bzLab('소재지')), l))) {
+      const nx = lines[i + 1];
+      if (nx && !isLabel(nx) && !/:/.test(nx) && nx.length < 40 && !/[a-z]{4}/i.test(nx)) v += ' ' + nx;
+      out.bizAddr = v.replace(/\s{2,}/g, ' ');
+    }
+    if (!out.bizType && (v = l.match(new RegExp(bzLab('업태') + '\\s*:?\\s*(.+?)\\s+' + bzLab('종목') + '\\s*:?\\s*(.+)')))) { out.bizType = v[1].trim(); out.bizItem = v[2].trim(); }
+  });
+  if (!out.bizType) {   // 업태·종목이 다른 줄에 나뉘어 읽힌 경우
+    const t = raw.match(new RegExp(bzLab('업태') + '\\s*:?\\s*([^\\n]+)')), g = raw.match(new RegExp(bzLab('종목') + '\\s*:?\\s*([^\\n]+)'));
+    if (t) out.bizType = t[1].trim().split(/\s{2,}/)[0];
+    if (g) out.bizItem = g[1].trim().split(/\s{2,}/)[0];
+  }
+  const em = raw.replace(/\s*@\s*/g, '@').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
+  if (em) out.bizEmail = em[0].toLowerCase();
+  Object.keys(out).forEach(k => { out[k] = String(out[k]).replace(/[|_]+/g, ' ').replace(/\s{2,}/g, ' ').trim(); if (!out[k]) delete out[k]; });
+  return out;
+}
+async function pdfFirstPage(file) {
+  const lib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const page = await pdf.getPage(1), vp = page.getViewport({ scale: 2.5 });
+  const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  // 글자가 들어 있는 PDF(홈택스 발급본)는 글자를 그대로 꺼냄
+  let txt = '';
+  try { const tc = await page.getTextContent(); let lastY = null; tc.items.forEach(it => { const y = Math.round(it.transform[5]); txt += (lastY !== null && Math.abs(y - lastY) > 3 ? '\n' : ' ') + it.str; lastY = y; }); } catch (e) {}
+  return { canvas: c, text: txt.trim() };
+}
+const BIZ_LBL = { bizNo: '등록번호', bizName: '상호', bizCeo: '대표자', bizAddr: '주소', bizType: '업태', bizItem: '종목', bizEmail: '이메일' };
+async function readBizCert(file, say) {
+  let src = file, text = '';
+  if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) {
+    say('📄 PDF 여는 중...');
+    const r = await pdfFirstPage(file);
+    text = r.text; src = r.canvas;
+  } else src = await prepImage(file);
+  if (Object.keys(parseBizCert(text)).length < 3) {
+    if (typeof Tesseract === 'undefined') throw new Error('글자 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+    say('🔎 사업자등록증 글자 읽는 중... (처음 한 번은 오래 걸려요)');
+    const res = await Tesseract.recognize(src, 'kor+eng', { logger: m => { if (m.status === 'recognizing text') say(`🔎 사업자등록증 글자 읽는 중... ${Math.round(m.progress * 100)}%`); } });
+    text = res.data.text;
+  }
+  return parseBizCert(text);
+}
+/* 읽은 내용을 칸에 넣기: 빈 칸은 바로, 이미 적힌 칸이 다르면 물어보고 */
+function applyBizCert(got, get, set) {
+  const keys = Object.keys(got);
+  if (!keys.length) return '⚠️ 사업자등록증에서 글자를 읽지 못했어요. 사진이 흐리거나 기울어졌다면 다시 찍어 올리거나 직접 입력해 주세요.';
+  const diff = keys.filter(k => get(k) && get(k).replace(/\s|-/g, '') !== got[k].replace(/\s|-/g, ''));
+  const over = diff.length && confirm('이미 적힌 내용과 사업자등록증 내용이 다른 칸이 있어요.\n\n' + diff.map(k => `${BIZ_LBL[k]}: ${get(k)} → ${got[k]}`).join('\n') + '\n\n사업자등록증 내용으로 바꿀까요?');
+  const done = [];
+  keys.forEach(k => { if (!get(k) || (over && diff.includes(k))) { set(k, got[k]); done.push(BIZ_LBL[k]); } });
+  const miss = ['bizNo', 'bizName', 'bizCeo', 'bizAddr', 'bizType', 'bizItem'].filter(k => !got[k]).map(k => BIZ_LBL[k]);
+  return `✅ 사업자등록증에서 ${done.length ? done.join('·') + ' 입력' : '읽은 내용이 이미 적혀 있어요'}${miss.length ? ` · 못 읽은 칸: ${miss.join('·')}` : ''}${got.bizNo && !bizNoValid(got.bizNo) ? ' · ⚠️ 등록번호가 맞지 않아요' : ''} — 글자 인식이라 틀릴 수 있으니 꼭 확인해 주세요.`;
+}
+/* 등록증 올리기 공통: 글자 읽기 → 칸 채우기 → 드라이브 저장 */
+async function bizCertPicked(file, o) {
+  if (!file) return;
+  try { if (isHeic(file)) file = await normalizeImage(file); } catch (e) {}
+  let msg = '';
+  try { msg = applyBizCert(await readBizCert(file, o.say), o.get, o.set); }
+  catch (e) { console.error(e); msg = '⚠️ 글자를 읽지 못했어요 (' + (e.message || e) + '). 직접 입력해 주세요.'; }
+  o.say(msg);
+  const r = await uploadBizCert(file, o.get('bizName') || o.label || '');
+  if (r) o.cert(r);
+  o.say(msg);
+}
 
 /* 사업자 정보 창 (목록·세금계산서 탭에서) */
 let bizMIds = [], bizMCert = { url: '', name: '' };
@@ -3826,6 +3919,7 @@ function openBizModal(ids) {
   $('bizMWho').textContent = '현장: ' + [...new Set(list.map(s => s.customer || '이름 없음'))].join(', ');
   fillBizPick($('bizMPick'));
   bizMCertShow();
+  $('bizMHint').textContent = '📎 사업자등록증 사진이나 PDF를 올리면 글자를 읽어 칸을 채워 드려요.';
   $('bizModal').classList.add('show');
 }
 function bizMCertShow() {
@@ -3847,8 +3941,12 @@ document.querySelector('[data-bz="bizNo"]').addEventListener('change', e => {
 $('bizMCertBtn').onclick = () => $('bizMCertFile').click();
 $('bizMCertFile').onchange = async () => {
   const f = $('bizMCertFile').files[0]; $('bizMCertFile').value = '';
-  const r = await uploadBizCert(f, document.querySelector('[data-bz="bizName"]').value.trim());
-  if (r) { bizMCert = r; bizMCertShow(); }
+  const el = k => document.querySelector(`[data-bz="${k}"]`);
+  await bizCertPicked(f, {
+    get: k => el(k).value.trim(), set: (k, v) => { el(k).value = v; },
+    say: t => { $('bizMHint').textContent = t; }, label: $('bizMWho').textContent.replace('현장: ', ''),
+    cert: r => { bizMCert = r; bizMCertShow(); }
+  });
 };
 $('bizMSave').onclick = () => {
   const v = {}; document.querySelectorAll('[data-bz]').forEach(el => { v[el.dataset.bz] = el.value.trim(); });
