@@ -169,6 +169,19 @@ body.locked .container,body.locked #syncStatus{display:none!important}
 .rc-badge.hot{background:#e03131}
 #rcView,#rcMonth{width:auto;flex:0 0 auto;padding:8px}
 #rcCalAlert{display:none;background:#fff5f5;border:1px solid #ffa8a8;border-radius:8px;padding:8px 12px;font-size:.88rem;margin-bottom:10px}
+/* 세금계산서 발급 관리 */
+#tiView,#tiMonth{width:auto;flex:0 0 auto;padding:8px}
+#tiCalAlert{display:none;background:#fff9db;border:1px solid #ffe066;border-radius:8px;padding:8px 12px;font-size:.88rem;margin-bottom:10px}
+.ti-biz b{font-size:.9rem}.ti-biz .sub{font-size:.75rem;color:#555;line-height:1.5}
+.ti-parts{font-size:.75rem;color:#495057;line-height:1.5;white-space:nowrap}
+.biz-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.biz-grid .full{grid-column:1/-1}
+.biz-grid label{display:block;font-size:.8rem;font-weight:bold;margin-bottom:3px;color:#333}
+.biz-grid input{width:100%;padding:8px;border:1px solid #ced4da;border-radius:6px;box-sizing:border-box;font-size:.9rem}
+#bizBox{margin-top:8px;padding:10px;border:1px solid #bfdbfe;border-radius:8px;background:#f8fbff;display:none}
+#bizBox .biz-h{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-weight:bold;font-size:.88rem}
+.biz-cert{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem}
+@media(max-width:560px){.biz-grid{grid-template-columns:1fr}}
 body.locked #loginScreen{display:flex}
 .login-box{background:#fff;border-radius:16px;padding:26px 22px;width:100%;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.35);box-sizing:border-box}
 .login-box h3{margin:0 0 4px;text-align:center;font-size:1.25rem}
@@ -578,8 +591,38 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1201-날짜수정</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1202-세금계산서</div>
   </form>
+</div>
+<div id="bizModal" class="modal" style="z-index:72;">
+  <div class="modal-box" style="max-width:620px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+      <h4 style="margin:0;font-size:1.15rem;color:var(--primary);">🏢 사업자 정보</h4>
+      <button type="button" id="bizMClose" style="background:none;border:none;font-size:1.2rem;cursor:pointer;">✖</button>
+    </div>
+    <div id="bizMWho" class="hint" style="margin:0 0 8px;"></div>
+    <select id="bizMPick" style="width:100%;padding:8px;margin-bottom:10px;"><option value="">📂 등록된 사업자 불러오기</option></select>
+    <div class="biz-grid">
+      <div><label>사업자등록번호</label><input type="text" data-bz="bizNo" inputmode="numeric" placeholder="123-45-67890"></div>
+      <div><label>상호 (법인명)</label><input type="text" data-bz="bizName"></div>
+      <div><label>대표자</label><input type="text" data-bz="bizCeo"></div>
+      <div><label>계산서 받을 이메일</label><input type="email" data-bz="bizEmail" placeholder="tax@example.com"></div>
+      <div class="full"><label>사업장 주소</label><input type="text" data-bz="bizAddr"></div>
+      <div><label>업태</label><input type="text" data-bz="bizType" placeholder="예: 건설업"></div>
+      <div><label>종목</label><input type="text" data-bz="bizItem" placeholder="예: 실내건축"></div>
+      <div><label>담당자 · 연락처 (선택)</label><input type="text" data-bz="bizManager"></div>
+      <div><label>품목 (계산서에 적을 내용)</label><input type="text" data-bz="bizGoods" placeholder="비우면 '창호공사'"></div>
+      <div class="full biz-cert">
+        <button type="button" class="btn btn-mini btn-reset" id="bizMCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기</button>
+        <input type="file" id="bizMCertFile" accept="image/*,.heic,.heif,.pdf" style="display:none;">
+        <span id="bizMCertInfo" class="hint" style="margin:0;"></span></div>
+    </div>
+    <label class="chk" style="margin-top:10px;"><input type="checkbox" id="bizMAll" checked> 같은 사업자번호의 다른 일정에도 똑같이 반영</label>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button type="button" class="btn btn-submit" id="bizMSave" style="margin:0;">💾 저장</button>
+      <button type="button" class="btn btn-clear" id="bizMCancel" style="margin:0;">취소</button>
+    </div>
+  </div>
 </div>
 <div id="expModal" class="modal" style="z-index:70;">
   <div class="modal-box" style="max-width:860px;width:100%;">
@@ -727,7 +770,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1201-날짜수정</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1202-세금계산서</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -746,10 +789,12 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="button" class="tab-btn q-only" data-tab="quote" onclick="switchTab('quote')">📝 견적서</button>
     <button type="button" class="tab-btn admin-only" data-tab="people" onclick="switchTab('people')">👥 직원·협력업체</button>
     <button type="button" class="tab-btn admin-only" data-tab="receipt" onclick="switchTab('receipt')">🧾 현금영수증</button>
+    <button type="button" class="tab-btn admin-only" data-tab="taxinv" onclick="switchTab('taxinv')">📑 세금계산서</button>
   </div>
 
   <div id="tab-calendar" class="tab-content active">
     <div id="rcCalAlert" class="admin-only"></div>
+    <div id="tiCalAlert" class="admin-only"></div>
     <div class="cal-search">
       <input type="text" id="calQ" placeholder="🔍 고객명·연락처·주소·요청사항·기사 검색" autocomplete="off" enterkeyhint="search">
       <button type="button" id="calQClear" aria-label="검색어 지우기">✖</button>
@@ -881,6 +926,34 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     </div>
   </div>
 
+  <div id="tab-taxinv" class="tab-content admin-only">
+    <div class="list-head" style="margin-top:6px;">
+      <h3>📑 세금계산서 발급 관리 <span id="tiCount" style="font-size:.9rem;color:#666;"></span></h3>
+      <div class="list-tools">
+        <button type="button" class="btn btn-sm btn-excel" id="tiExcel" style="margin-top:0;">📥 발급 목록 엑셀</button>
+      </div>
+    </div>
+    <div id="tiBanner" class="rc-banner"></div>
+    <div class="filter-bar">
+      <select id="tiView"><option value="todo">⬜ 발급 대기</option><option value="done">✅ 발급 완료</option><option value="skip">➖ 제외</option><option value="all">전체</option></select>
+      <input type="month" id="tiMonth" title="작성 월 (입금 월, 비우면 전체)">
+      <input type="text" id="tiQ" placeholder="🔍 상호·고객명·사업자번호 검색" style="flex:1;min-width:140px;padding:8px;border:1px solid #ddd;border-radius:6px;">
+    </div>
+    <div class="rc-bulk">
+      <label class="chk" style="margin:0;"><input type="checkbox" id="tiAll"> 전체 선택</label>
+      <button type="button" class="btn btn-sm btn-submit" id="tiDoneSel" style="flex:0 0 auto;">✅ 선택한 건 발급 완료 처리</button>
+      <span id="tiSelInfo" class="hint" style="margin:0;"></span>
+    </div>
+    <div class="table-responsive"><table class="rc-tbl"><thead><tr><th></th><th>작성일자</th><th>발급 기한</th><th>공급받는자 (사업자 정보)</th><th>이메일</th><th>입금 내역</th><th>공급가액</th><th>세액</th><th>합계</th><th>승인번호 · 메모</th><th>처리</th></tr></thead><tbody id="tiBody"></tbody></table></div>
+    <div class="hint" style="margin-top:10px;line-height:1.6;">
+      • 증빙을 <b>세금계산서</b>로 고른 일정의 계약금·중도금·잔금을 <b>현금·계좌입금</b>으로 ‘입금 완료’ 체크하면 여기에 올라옵니다. 카드 결제는 빠집니다.<br>
+      • 같은 달에 같은 사업자에게 받은 돈은 <b>한 줄(월합계)</b>로 묶입니다. 작성일자는 <b>그 달 말일</b>, 발급 기한은 <b>다음 달 10일</b>(토·일이면 다음 월요일, 공휴일은 직접 확인)입니다.<br>
+      • 기한을 넘겨도 <b>확정신고 기한(1~6월분 7/25, 7~12월분 다음 해 1/25)</b> 안에 발급하면 가산세가 공급가액의 2% → 1%로 줄어요.<br>
+      • 🏢 버튼으로 <b>사업자등록번호·상호·대표자·주소·업태·종목·이메일</b>과 사업자등록증 사진을 넣어 두면, 같은 사업자번호의 다른 일정에도 한 번에 반영되고 다음 일정에서 불러올 수 있어요.<br>
+      • 홈택스에서 발급한 뒤 [발급 완료]를 누르세요. 발급이 필요 없는 건은 [제외]를 누르세요.
+    </div>
+  </div>
+
   <div id="tab-manage" class="tab-content">
     <div id="viewNotice">👀 <b>보기 권한</b>입니다. 일정을 보고, <b>방문 후 기록·현장 사진</b>만 남길 수 있습니다. 일정의 [수정]을 눌러 기록을 남겨 주세요.</div>
     <div class="upload-box">
@@ -939,6 +1012,26 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
                 <input type="date" id="receiptDate" title="발급 날짜">
               </div>
               <div id="rcIdBox" style="margin-top:6px;display:none;"><div style="font-size:.8rem;font-weight:bold;margin-bottom:3px;">📞 발급 번호</div><input type="text" id="rcId" placeholder="발급 번호 — 고객 연락처와 다를 때만 입력"><div id="rcIdHint" class="hint" style="margin-top:3px;"></div></div>
+              <div id="bizBox">
+                <div class="biz-h"><span>🏢 사업자 정보 (세금계산서 · 지출증빙)</span>
+                  <select id="bizPick" style="width:auto;padding:4px;font-size:.8rem;"><option value="">📂 등록된 사업자 불러오기</option></select></div>
+                <div class="biz-grid">
+                  <div><label>사업자등록번호</label><input type="text" id="bizNo" inputmode="numeric" placeholder="123-45-67890"></div>
+                  <div><label>상호 (법인명)</label><input type="text" id="bizName" placeholder="예: ㈜월드건설"></div>
+                  <div><label>대표자</label><input type="text" id="bizCeo" placeholder="대표자 성명"></div>
+                  <div><label>계산서 받을 이메일</label><input type="email" id="bizEmail" placeholder="tax@example.com"></div>
+                  <div class="full"><label>사업장 주소</label><input type="text" id="bizAddr" placeholder="사업자등록증의 사업장 소재지"></div>
+                  <div><label>업태</label><input type="text" id="bizType" placeholder="예: 건설업"></div>
+                  <div><label>종목</label><input type="text" id="bizItem" placeholder="예: 실내건축"></div>
+                  <div><label>담당자 · 연락처 (선택)</label><input type="text" id="bizManager" placeholder="예: 김과장 010-0000-0000"></div>
+                  <div><label>품목 (계산서에 적을 내용)</label><input type="text" id="bizGoods" placeholder="비우면 '창호공사'"></div>
+                  <div class="full biz-cert"><input type="hidden" id="bizCertUrl"><input type="hidden" id="bizCertName">
+                    <button type="button" class="btn btn-mini btn-reset" id="bizCertBtn" style="margin:0;flex:0 0 auto;">📎 사업자등록증 올리기</button>
+                    <input type="file" id="bizCertFile" accept="image/*,.heic,.heif,.pdf" style="display:none;">
+                    <span id="bizCertInfo" class="hint" style="margin:0;"></span></div>
+                </div>
+                <div id="bizHint" class="hint" style="margin-top:6px;"></div>
+              </div>
               <label class="chk"><input type="checkbox" id="receiptIssued"> 발급 완료</label>
             </div>
           </div>
@@ -1227,7 +1320,7 @@ function nowStr() {
 const uid = () => Date.now() + Math.random().toString(36).slice(2, 6);
 
 const STORE_KEY = 'siteSchedules_v3';
-const FIELD_IDS = { installDate:'installDate', receiptType:'receiptType', receiptDate:'receiptDate', rcId:'rcId', status:'stage', source:'source', sourceUrl:'sourceUrl', customer:'customer', phone:'phone', visit:'visitDate', request:'request', cost:'cost', engineer:'engineer', engPhone:'engPhone', partner:'partner', note:'note', report:'report', total:'contractTotal', vatType:'vatType', deposit:'depositAmt', middle:'middleAmt', balance:'balanceAmt' };
+const FIELD_IDS = { installDate:'installDate', receiptType:'receiptType', receiptDate:'receiptDate', rcId:'rcId', bizNo:'bizNo', bizName:'bizName', bizCeo:'bizCeo', bizAddr:'bizAddr', bizType:'bizType', bizItem:'bizItem', bizEmail:'bizEmail', bizManager:'bizManager', bizGoods:'bizGoods', bizCertUrl:'bizCertUrl', bizCertName:'bizCertName', status:'stage', source:'source', sourceUrl:'sourceUrl', customer:'customer', phone:'phone', visit:'visitDate', request:'request', cost:'cost', engineer:'engineer', engPhone:'engPhone', partner:'partner', note:'note', report:'report', total:'contractTotal', vatType:'vatType', deposit:'depositAmt', middle:'middleAmt', balance:'balanceAmt' };
 const STAGES = ['방문실측','방문시공','견적제출','계약','공사진행','처리완료','보류 및 재방문'];
 const STAGE_COLORS = { '방문실측':'#d0ebff','방문시공':'#e5dbff','견적제출':'#fff3bf','계약':'#d3f9d8','공사진행':'#ffe8cc','처리완료':'#b2f2bb','보류 및 재방문':'#ffc9c9' };
 const STAGE_ACCENT = { '방문실측':'#339af0','방문시공':'#7950f2','견적제출':'#fab005','계약':'#40c057','공사진행':'#fd7e14','처리완료':'#2f9e44','보류 및 재방문':'#fa5252' };
@@ -2407,6 +2500,7 @@ function switchTab(tabId) {
   document.querySelectorAll('.tab-btn').forEach(el => el.classList.toggle('active', el.dataset.tab === tabId));
   if (tabId === 'calendar') renderCalendar();
   if (tabId === 'receipt') renderRc();
+  if (tabId === 'taxinv') renderTi();
 }
 
 /* ===== 달력: 고객별 최종 일정만 표시 =====
@@ -3294,12 +3388,13 @@ const RECEIPT_LABEL = { '현금영수증': '현금영수증(소득공제)', '지
 const isCashRc = t => t === '현금영수증' || t === '지출증빙';
 const rcTypeLbl = t => RECEIPT_LABEL[t] || t || '';
 /* 발급 번호: 따로 적은 번호가 있으면 그 번호, 없으면 고객 연락처 */
-const rcIdOf = s => (s.rcId || '').trim() || (s.receiptType === '지출증빙' ? '' : (s.phone || ''));
+const rcIdOf = s => (s.rcId || '').trim() || (s.receiptType === '지출증빙' ? (s.bizNo || '').trim() : (s.phone || ''));
 function updRcIdBox() {
   const t = $('receiptType').value;
   $('rcIdBox').style.display = isCashRc(t) ? 'block' : 'none';
+  try { updBizBox(); } catch (e) {}
   $('rcId').placeholder = t === '지출증빙' ? '사업자등록번호 (예: 123-45-67890)' : '발급 번호 — 고객 연락처와 다를 때만 입력 (예: 가족 휴대폰)';
-  $('rcIdHint').textContent = t === '지출증빙' ? '지출증빙용은 손님 사업자번호로 발급합니다.' : (($('rcId').value.trim() ? '이 번호로 발급합니다.' : '비워 두면 고객 연락처(' + ($('phone').value || '없음 → 국세청 지정번호 010-000-1234') + ')로 발급합니다.'));
+  $('rcIdHint').textContent = t === '지출증빙' ? ($('rcId').value.trim() ? '이 사업자번호로 발급합니다.' : '비워 두면 아래 사업자 정보의 사업자등록번호로 발급합니다.') : (($('rcId').value.trim() ? '이 번호로 발급합니다.' : '비워 두면 고객 연락처(' + ($('phone').value || '없음 → 국세청 지정번호 010-000-1234') + ')로 발급합니다.'));
 }
 $('receiptType').addEventListener('change', updRcIdBox);
 $('rcId').addEventListener('input', updRcIdBox);
@@ -3370,6 +3465,15 @@ function payCell(item) {
     ts.value = item.receiptType || '';
     ts.onchange = () => { item.receiptType = ts.value; if (!ts.value) { item.receiptIssued = false; item.receiptDate = ''; } save(); };
     row.appendChild(ts);
+    if (item.receiptType === '세금계산서' || item.receiptType === '지출증빙') {
+      const bb = document.createElement('button'); bb.type = 'button'; bb.className = 'btn btn-mini btn-reset';
+      const okB = bizReady(item);
+      bb.textContent = okB ? '🏢 ' + (item.bizName || '사업자 정보') : '🏢 사업자 정보 입력';
+      bb.title = okB ? '사업자번호 ' + item.bizNo + (item.bizEmail ? ' · ' + item.bizEmail : '') : '사업자등록번호·상호·이메일 등을 입력하세요';
+      bb.style.cssText = 'margin:3px 0 0;padding:2px 8px;font-size:.72rem;display:block;' + (okB ? '' : 'color:#c92a2a;border-color:#ffa8a8;');
+      bb.onclick = () => openBizModal([item.id]);
+      row.appendChild(bb);
+    }
     if (isCashRc(item.receiptType)) {
       const idIn = document.createElement('input'); idIn.type = 'text'; idIn.value = item.rcId || '';
       idIn.placeholder = item.receiptType === '지출증빙' ? '사업자번호' : '다른 번호로 요청 시';
@@ -3464,6 +3568,7 @@ function rcSync(s) {   // 일정 전체의 증빙 표시도 맞춰 줌 (목록·
   s.receiptDate = s.receiptIssued ? parts.map(k => s[k + 'RcAt'] || '').sort().pop() : '';
 }
 function rcLegacyApply(item) {   // 일정 전체 '발급 완료' 체크를 입금 건별 기록에도 반영
+  if (item.receiptType === '세금계산서') { tiLegacyApply(item); return; }
   if (!isCashRc(item.receiptType)) return;
   PAY_PARTS.forEach(k => { if (item[k + 'Paid'] && item[k + 'Rc'] !== '제외') { item[k + 'Rc'] = item.receiptIssued ? '발급' : ''; item[k + 'RcAt'] = item.receiptIssued ? (item[k + 'RcAt'] || item.receiptDate || todayStr()) : ''; } });
 }
@@ -3615,6 +3720,355 @@ $('rcExcel').onclick = () => {
   ws['!cols'] = [12, 12, 12, 16, 14, 14, 8, 9, 12, 12, 10, 8, 12, 16, 30].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '현금영수증');
   XLSX.writeFile(wb, `현금영수증_발급목록_${todayStr()}.xlsx`);
+};
+
+/* ===== 🏢 사업자 정보 (세금계산서 · 지출증빙 손님) =====
+   일정에 저장: bizNo 사업자등록번호, bizName 상호, bizCeo 대표자, bizAddr 사업장 주소, bizType 업태, bizItem 종목,
+               bizEmail 계산서 받을 이메일, bizManager 담당자, bizGoods 품목, bizCertUrl/bizCertName 사업자등록증 파일 */
+const BIZ_F = ['bizNo', 'bizName', 'bizCeo', 'bizAddr', 'bizType', 'bizItem', 'bizEmail', 'bizManager', 'bizGoods', 'bizCertUrl', 'bizCertName'];
+const bizKey = s => String((s && s.bizNo) || '').replace(/\D/g, '');
+const bizReady = s => bizKey(s).length === 10 && !!String(s.bizName || '').trim();
+const fmtBizNo = v => { const d = String(v || '').replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5) : String(v || '').trim(); };
+function bizNoValid(v) {   // 사업자등록번호 검증 (국세청 공식 계산식)
+  const d = String(v || '').replace(/\D/g, '');
+  if (d.length !== 10) return false;
+  const w = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+  let sum = 0; for (let i = 0; i < 9; i++) sum += +d[i] * w[i];
+  sum += Math.floor(+d[8] * 5 / 10);
+  return (10 - sum % 10) % 10 === +d[9];
+}
+/* 지금까지 입력한 사업자 목록 (사업자번호별로 가장 많이 채워진 정보) */
+function bizDirectory() {
+  const m = {};
+  schedules.forEach(s => {
+    const k = bizKey(s); if (k.length !== 10) return;
+    const filled = BIZ_F.filter(f => String(s[f] || '').trim()).length;
+    if (!m[k] || filled > m[k].filled || (filled === m[k].filled && (s.visit || '') > (m[k].s.visit || ''))) m[k] = { s, filled };
+  });
+  return Object.keys(m).map(k => { const o = { key: k }; BIZ_F.forEach(f => o[f] = m[k].s[f] || ''); return o; })
+    .sort((a, b) => (a.bizName || '').localeCompare(b.bizName || '', 'ko'));
+}
+function fillBizPick(sel) {
+  const list = bizDirectory();
+  sel.innerHTML = '';
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = list.length ? `📂 등록된 사업자 불러오기 (${list.length}곳)` : '📂 등록된 사업자 없음'; sel.appendChild(o0);
+  list.forEach(b => { const o = document.createElement('option'); o.value = b.key; o.textContent = `${b.bizName || '(상호 없음)'} · ${fmtBizNo(b.bizNo)}${b.bizCeo ? ' · ' + b.bizCeo : ''}`; sel.appendChild(o); });
+}
+function bizCertHtml(url, name) {
+  return url ? `<a href="${escAttr(url)}" target="_blank" rel="noopener">📄 ${escAttr(name || '사업자등록증')} 보기</a>` : '등록된 사업자등록증 없음';
+}
+async function uploadBizCert(file, label) {
+  if (!file) return null;
+  if (!canEdit()) { alert('사업자등록증은 관리자·직원만 올릴 수 있습니다.'); return null; }
+  if (!SCRIPT_URL || !authToken) { alert('로그인한 상태에서 인터넷이 연결되어 있어야 올릴 수 있습니다.'); return null; }
+  try {
+    if (isHeic(file)) file = await normalizeImage(file);
+    if (file.size > 8 * 1024 * 1024) { alert('8MB 이하 파일만 올릴 수 있습니다.'); return null; }
+    showSync('📎 사업자등록증 올리는 중...');
+    const data = await fileToDataUrl(file);
+    const r = await api('uploadFile', { fileName: `사업자등록증_${label || '거래처'}_${file.name}`, mimeType: file.type || 'application/octet-stream', data });
+    if (!r || !r.ok || !r.url) throw new Error((r && r.error) || '업로드 실패');
+    showSync('✅ 사업자등록증을 드라이브에 저장했습니다');
+    return { url: r.url, name: file.name };
+  } catch (e) { console.error(e); alert('사업자등록증을 올리지 못했습니다.\n' + (e.message || e)); showSync('⚠️ 사업자등록증 저장 실패'); return null; }
+}
+function bizHintText(get) {
+  const no = get('bizNo'), msg = [];
+  if (!no) msg.push('⚠️ 사업자등록번호를 입력하세요.');
+  else if (!bizNoValid(no)) msg.push('⚠️ 사업자등록번호가 맞지 않아요. 다시 확인해 주세요.');
+  if (!get('bizName')) msg.push('상호를 입력하세요.');
+  if (!get('bizEmail')) msg.push('전자세금계산서를 받을 이메일을 입력하세요.');
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(get('bizEmail'))) msg.push('⚠️ 이메일 형식을 확인해 주세요.');
+  return msg.length ? msg.join(' ') : '✅ 세금계산서 발급에 필요한 정보가 모두 있어요.';
+}
+/* 일정 입력 화면의 사업자 정보 칸 */
+function updBizBox() {
+  const t = $('receiptType').value, on = t === '세금계산서' || t === '지출증빙';
+  $('bizBox').style.display = on ? 'block' : 'none';
+  if (!on) return;
+  if ($('bizPick').options.length <= 1 || document.activeElement !== $('bizPick')) fillBizPick($('bizPick'));
+  $('bizCertInfo').innerHTML = bizCertHtml($('bizCertUrl').value, $('bizCertName').value) + ($('bizCertUrl').value ? ' <a href="#" id="bizCertDel" style="color:#c92a2a;margin-left:6px;">✖ 빼기</a>' : '');
+  const del = $('bizCertDel'); if (del) del.onclick = e => { e.preventDefault(); $('bizCertUrl').value = ''; $('bizCertName').value = ''; updBizBox(); };
+  $('bizHint').textContent = bizHintText(f => $(f).value.trim());
+}
+function bizFillForm(b, onlyEmpty) {
+  BIZ_F.forEach(f => { if (!onlyEmpty || !$(f).value.trim()) $(f).value = b[f] || ''; });
+  updBizBox(); updRcIdBox();
+}
+$('bizPick').addEventListener('change', () => {
+  const b = bizDirectory().find(x => x.key === $('bizPick').value);
+  if (b) bizFillForm(b, false);
+  $('bizPick').value = '';
+});
+$('bizNo').addEventListener('change', () => {
+  $('bizNo').value = fmtBizNo($('bizNo').value);
+  const b = bizDirectory().find(x => x.key === bizKey({ bizNo: $('bizNo').value }));
+  if (b) bizFillForm(b, true); else updBizBox();
+});
+['bizName', 'bizEmail', 'bizCeo'].forEach(f => $(f).addEventListener('input', () => { $('bizHint').textContent = bizHintText(x => $(x).value.trim()); }));
+$('bizCertBtn').onclick = () => $('bizCertFile').click();
+$('bizCertFile').onchange = async () => {
+  const f = $('bizCertFile').files[0]; $('bizCertFile').value = '';
+  const r = await uploadBizCert(f, $('bizName').value.trim() || $('customer').value.trim());
+  if (r) { $('bizCertUrl').value = r.url; $('bizCertName').value = r.name; updBizBox(); }
+};
+
+/* 사업자 정보 창 (목록·세금계산서 탭에서) */
+let bizMIds = [], bizMCert = { url: '', name: '' };
+function openBizModal(ids) {
+  if (!canEdit()) { alert('사업자 정보는 관리자·직원만 고칠 수 있습니다.'); return; }
+  bizMIds = ids.slice();
+  const list = schedules.filter(s => bizMIds.includes(s.id));
+  if (!list.length) return;
+  const base = list.find(bizReady) || list.find(s => bizKey(s)) || list[0];
+  document.querySelectorAll('[data-bz]').forEach(el => { el.value = base[el.dataset.bz] || ''; });
+  bizMCert = { url: base.bizCertUrl || '', name: base.bizCertName || '' };
+  $('bizMWho').textContent = '현장: ' + [...new Set(list.map(s => s.customer || '이름 없음'))].join(', ');
+  fillBizPick($('bizMPick'));
+  bizMCertShow();
+  $('bizModal').classList.add('show');
+}
+function bizMCertShow() {
+  $('bizMCertInfo').innerHTML = bizCertHtml(bizMCert.url, bizMCert.name) + (bizMCert.url ? ' <a href="#" id="bizMCertDel" style="color:#c92a2a;margin-left:6px;">✖ 빼기</a>' : '');
+  const del = $('bizMCertDel'); if (del) del.onclick = e => { e.preventDefault(); bizMCert = { url: '', name: '' }; bizMCertShow(); };
+}
+const closeBizModal = () => $('bizModal').classList.remove('show');
+$('bizMClose').onclick = closeBizModal; $('bizMCancel').onclick = closeBizModal;
+$('bizMPick').onchange = () => {
+  const b = bizDirectory().find(x => x.key === $('bizMPick').value);
+  if (b) { document.querySelectorAll('[data-bz]').forEach(el => { el.value = b[el.dataset.bz] || ''; }); bizMCert = { url: b.bizCertUrl || '', name: b.bizCertName || '' }; bizMCertShow(); }
+  $('bizMPick').value = '';
+};
+document.querySelector('[data-bz="bizNo"]').addEventListener('change', e => {
+  e.target.value = fmtBizNo(e.target.value);
+  const b = bizDirectory().find(x => x.key === bizKey({ bizNo: e.target.value }));
+  if (b) document.querySelectorAll('[data-bz]').forEach(el => { if (!el.value.trim()) el.value = b[el.dataset.bz] || ''; });
+});
+$('bizMCertBtn').onclick = () => $('bizMCertFile').click();
+$('bizMCertFile').onchange = async () => {
+  const f = $('bizMCertFile').files[0]; $('bizMCertFile').value = '';
+  const r = await uploadBizCert(f, document.querySelector('[data-bz="bizName"]').value.trim());
+  if (r) { bizMCert = r; bizMCertShow(); }
+};
+$('bizMSave').onclick = () => {
+  const v = {}; document.querySelectorAll('[data-bz]').forEach(el => { v[el.dataset.bz] = el.value.trim(); });
+  v.bizNo = fmtBizNo(v.bizNo); v.bizCertUrl = bizMCert.url; v.bizCertName = bizMCert.name;
+  if (v.bizNo && !bizNoValid(v.bizNo) && !confirm('사업자등록번호가 맞지 않는 것 같아요.\n그래도 저장할까요?')) return;
+  if (v.bizEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.bizEmail) && !confirm('이메일 형식이 이상해요.\n그래도 저장할까요?')) return;
+  const k = bizKey(v), ids = new Set(bizMIds);
+  if ($('bizMAll').checked && k.length === 10) schedules.forEach(s => { if (bizKey(s) === k) ids.add(s.id); });
+  schedules.forEach(s => { if (ids.has(s.id)) BIZ_F.forEach(f => { s[f] = v[f]; }); });
+  closeBizModal();
+  save();
+  showSync(`✅ 사업자 정보를 ${ids.size}개 일정에 반영했습니다`);
+};
+
+/* ===== 📑 세금계산서 발급 관리 (월합계, 관리자·직원만) =====
+   증빙이 '세금계산서'인 일정의 계약금·중도금·잔금 입금(카드 제외)을 같은 달·같은 사업자끼리 묶어 한 장(월합계)으로 관리합니다.
+   작성일자 = 입금한 달의 말일, 발급 기한 = 다음 달 10일(토·일이면 다음 월요일).
+   저장 필드: {k}Ti = '발급' | '제외' | '', {k}TiAt = 발급일, {k}TiNo = 승인번호·메모 */
+let tiSel = new Set();
+const tiMonthEnd = ym => { const [y, m] = ym.split('-').map(Number); return ym + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0'); };
+function tiDue(ym) {
+  const [y, m] = ym.split('-').map(Number), d = new Date(y, m, 10), wd = d.getDay();
+  if (wd === 6) d.setDate(12); else if (wd === 0) d.setDate(11);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+const tiConfirmDue = ym => { const [y, m] = ym.split('-').map(Number); return m <= 6 ? `${y}-07-25` : `${y + 1}-01-25`; };
+function tiState(s, k) {
+  if (s[k + 'Ti'] !== undefined && s[k + 'Ti'] !== null) return { st: s[k + 'Ti'] || '', at: normDay(s[k + 'TiAt']) };
+  const rd = normDay(s.receiptDate), pd = normDay(s[k + 'PaidAt']);
+  if (s.receiptType === '세금계산서' && s.receiptIssued && (!rd || !pd || pd <= rd)) return { st: '발급', at: rd };
+  return { st: '', at: '' };
+}
+function tiParts() {
+  const out = [];
+  schedules.forEach(s => {
+    if (s.receiptType !== '세금계산서') return;
+    PAY_PARTS.forEach(k => {
+      if (!s[k + 'Paid']) return;
+      const amt = toNum(s[k]); if (!amt) return;
+      if ((s[k + 'Method'] || '') === '카드') return;
+      const paidAt = normDay(s[k + 'PaidAt']), st = tiState(s, k);
+      const vat = s.vatType === '없음' ? 0 : amt - Math.round(amt / 1.1);
+      out.push({ s, k, amt, paidAt, month: (paidAt || '').slice(0, 7), st: st.st, at: st.at, no: s[k + 'TiNo'] || '', supply: amt - vat, vat });
+    });
+  });
+  return out;
+}
+function tiGroups() {
+  const m = {};
+  tiParts().forEach(p => {
+    const who = bizKey(p.s).length === 10 ? 'B' + bizKey(p.s) : 'C' + (p.s.customer || '') + '|' + (p.s.phone || '');
+    const key = who + '|' + p.month + '|' + (p.st || 'todo');
+    (m[key] = m[key] || { key, month: p.month, st: p.st, parts: [] }).parts.push(p);
+  });
+  return Object.values(m).map(g => {
+    g.s0 = (g.parts.find(p => bizReady(p.s)) || g.parts.find(p => bizKey(p.s)) || g.parts[0]).s;
+    g.amt = g.parts.reduce((a, p) => a + p.amt, 0);
+    g.supply = g.parts.reduce((a, p) => a + p.supply, 0);
+    g.vat = g.parts.reduce((a, p) => a + p.vat, 0);
+    g.write = g.month ? tiMonthEnd(g.month) : '';
+    g.due = g.month ? tiDue(g.month) : '';
+    g.at = g.parts.map(p => p.at || '').sort().pop() || '';
+    g.no = (g.parts.find(p => p.no) || {}).no || '';
+    g.ids = [...new Set(g.parts.map(p => p.s.id))];
+    g.names = [...new Set(g.parts.map(p => p.s.customer || '이름 없음'))];
+    return g;
+  }).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (a.s0.bizName || '').localeCompare(b.s0.bizName || '', 'ko'));
+}
+function tiFix(s) { PAY_PARTS.forEach(k => { if (s[k + 'Ti'] === undefined || s[k + 'Ti'] === null) { const r = tiState(s, k); s[k + 'Ti'] = r.st; s[k + 'TiAt'] = r.at; } }); }
+function tiSync(s) {
+  if (s.receiptType !== '세금계산서') return;
+  const parts = PAY_PARTS.filter(k => s[k + 'Paid'] && toNum(s[k]) && s[k + 'Method'] !== '카드');
+  if (!parts.length) return;
+  const all = parts.every(k => s[k + 'Ti'] === '발급' || s[k + 'Ti'] === '제외');
+  s.receiptIssued = all && parts.some(k => s[k + 'Ti'] === '발급');
+  s.receiptDate = s.receiptIssued ? parts.map(k => s[k + 'TiAt'] || '').sort().pop() : '';
+}
+function tiLegacyApply(item) {
+  PAY_PARTS.forEach(k => { if (item[k + 'Paid'] && item[k + 'Ti'] !== '제외') { item[k + 'Ti'] = item.receiptIssued ? '발급' : ''; item[k + 'TiAt'] = item.receiptIssued ? (item[k + 'TiAt'] || item.receiptDate || todayStr()) : ''; } });
+}
+function tiSet(parts, st, memo, at) {
+  if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; }
+  const t = todayStr();
+  parts.forEach(p => {
+    tiFix(p.s);
+    p.s[p.k + 'Ti'] = st;
+    p.s[p.k + 'TiAt'] = st === '발급' ? (at || t) : '';
+    if (memo !== undefined) p.s[p.k + 'TiNo'] = memo;
+    tiSync(p.s);
+  });
+  tiSel.clear();
+  save();
+}
+function tiTag(g) {
+  const t = todayStr();
+  if (g.st === '발급') return ['✅ ' + (g.at ? rcDayLbl(g.at) : '발급'), 'rc-ok'];
+  if (g.st === '제외') return ['➖ 제외', 'rc-muted'];
+  if (!g.due) return ['입금일 없음', 'rc-warn'];
+  if (g.month >= t.slice(0, 7)) return [`이번 달 모으는 중 · ${rcDayLbl(g.due)}까지`, 'rc-norm'];
+  const d = rcDiff(g.due, t);
+  if (d < 0) return t <= tiConfirmDue(g.month) ? [`⚠️ ${-d}일 지남 (지연 1%)`, 'rc-over'] : ['⛔ 확정신고 기한도 지남 (2%)', 'rc-over'];
+  if (d === 0) return ['🔥 오늘까지', 'rc-over'];
+  if (d <= 3) return [`D-${d} (${rcDayLbl(g.due)})`, 'rc-warn'];
+  return [`D-${d} (${rcDayLbl(g.due)})`, 'rc-norm'];
+}
+function tiFiltered(all) {
+  const v = $('tiView').value, mo = $('tiMonth').value, q = ($('tiQ').value || '').trim().replace(/-/g, '').toLowerCase();
+  return all.filter(g => (v === 'all' || (v === 'todo' && !g.st) || (v === 'done' && g.st === '발급') || (v === 'skip' && g.st === '제외'))
+    && (!mo || g.month === mo)
+    && (!q || ([g.s0.bizName, g.s0.bizNo, g.s0.bizCeo, g.s0.bizEmail].concat(g.names).join(' ')).replace(/-/g, '').toLowerCase().includes(q)));
+}
+const tiWon = n => n.toLocaleString('ko-KR');
+function renderTi() {
+  if (!$('tiBody')) return;
+  const all = tiGroups(), t = todayStr(), cur = t.slice(0, 7);
+  const todo = all.filter(g => !g.st), past = todo.filter(g => g.month && g.month < cur);
+  const late = past.filter(g => g.due < t), soon = past.filter(g => g.due >= t && rcDiff(g.due, t) <= 3), wait = past.filter(g => g.due >= t && rcDiff(g.due, t) > 3);
+  const curT = todo.filter(g => g.month === cur), noBiz = todo.filter(g => !bizReady(g.s0) || !g.s0.bizEmail);
+  const hot = late.length || soon.length;
+  const tb = document.querySelector('.tab-btn[data-tab="taxinv"]');
+  if (tb) tb.innerHTML = '📑 세금계산서' + (past.length ? ` <span class="rc-badge${hot ? ' hot' : ''}">${past.length}</span>` : '');
+  const sumOf = a => tiWon(a.reduce((x, g) => x + g.amt, 0)) + '원';
+  const msg = [];
+  if (late.length) msg.push(`<b class="rc-over">⛔ 발급 기한(다음 달 10일)이 지난 ${late.length}건</b> (${sumOf(late)}) — 바로 발급하세요. 확정신고 기한 안이면 가산세는 공급가액의 1%입니다.`);
+  if (soon.length) msg.push(`<b class="rc-over">🔥 ${rcDayLbl(soon[0].due)}까지 발급할 지난달분 ${soon.length}건</b> (${sumOf(soon)})`);
+  if (wait.length) msg.push(`<b class="rc-warn">📅 지난달분 ${wait.length}건</b> (${sumOf(wait)}) — ${rcDayLbl(wait[0].due)}까지 발급하세요.`);
+  msg.push(`이번 달(${+cur.slice(5)}월) 입금 <b>${curT.length}건</b> (${sumOf(curT)}) — 말일(${rcDayLbl(tiMonthEnd(cur))})자로 모아 <b>${rcDayLbl(tiDue(cur))}</b>까지 발급`);
+  if (noBiz.length) msg.push(`<b class="rc-warn">🏢 사업자번호·상호·이메일이 빠진 ${noBiz.length}건</b> — 🏢 버튼으로 채워 주세요.`);
+  $('tiBanner').innerHTML = msg.join('<br>');
+  $('tiBanner').className = 'rc-banner' + (hot ? ' hot' : '');
+  const ca = $('tiCalAlert');
+  if (ca) {
+    const show = late.length || (past.length && +t.slice(8) <= 10);
+    ca.style.display = show ? 'block' : 'none';
+    if (show) ca.innerHTML = `📑 지난달분 세금계산서 발급 대기 <b>${past.length}건</b>` + (late.length ? ` · <b style="color:#c92a2a;">기한 지남 ${late.length}건</b>` : ` · 기한 <b>${rcDayLbl(past[0].due)}</b>`) + ' <button type="button" class="btn btn-sm btn-submit" onclick="switchTab(\'taxinv\')" style="margin:0 0 0 8px;padding:3px 10px;flex:0 0 auto;">바로가기</button>';
+  }
+  const rows = tiFiltered(all);
+  $('tiCount').textContent = `(${rows.length}건)`;
+  const body = $('tiBody'); body.innerHTML = '';
+  if (!rows.length) body.innerHTML = '<tr><td colspan="11" class="empty">해당하는 건이 없습니다.</td></tr>';
+  rows.forEach(g => {
+    const tr = document.createElement('tr'), s0 = g.s0, [tt, tc] = tiTag(g);
+    if (!g.st && /rc-over/.test(tc)) tr.style.background = '#fff5f5';
+    const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = tiSel.has(g.key); cb.disabled = g.st === '발급';
+    cb.onchange = () => { cb.checked ? tiSel.add(g.key) : tiSel.delete(g.key); tiSelInfo(); };
+    td(cb);
+    td(g.write ? `${g.write}<div class="hint" style="margin:0;">${+g.month.slice(5)}월 합계</div>` : '-', 'white-space:nowrap;');
+    td(`<span class="${tc}">${escAttr(tt)}</span>`, 'white-space:nowrap;');
+    const bz = document.createElement('div'); bz.className = 'ti-biz';
+    const ok = bizReady(s0);
+    bz.innerHTML = `<b>${escAttr(s0.bizName || s0.customer || '이름 없음')}</b>`
+      + `<div class="sub">${bizKey(s0) ? escAttr(fmtBizNo(s0.bizNo)) + (bizNoValid(s0.bizNo) ? '' : ' <span class="rc-over">(번호 확인)</span>') : '<span class="rc-over">사업자번호 없음</span>'}`
+      + `${s0.bizCeo ? ' · 대표 ' + escAttr(s0.bizCeo) : ''}${s0.bizType || s0.bizItem ? '<br>' + escAttr([s0.bizType, s0.bizItem].filter(Boolean).join(' / ')) : ''}`
+      + `${s0.bizAddr ? '<br>' + escAttr(s0.bizAddr) : ''}${s0.bizCertUrl ? `<br><a href="${escAttr(s0.bizCertUrl)}" target="_blank" rel="noopener">📄 사업자등록증</a>` : ''}`
+      + `${g.names.join() !== (s0.bizName || '') ? '<br>현장: ' + escAttr(g.names.join(', ')) : ''}</div>`;
+    const eb = document.createElement('button'); eb.type = 'button'; eb.className = 'btn btn-mini btn-reset';
+    eb.textContent = ok ? '🏢 수정' : '🏢 사업자 정보 입력'; eb.style.cssText = 'margin:4px 0 0;padding:2px 8px;font-size:.72rem;' + (ok ? '' : 'color:#c92a2a;border-color:#ffa8a8;');
+    eb.onclick = () => openBizModal(g.ids);
+    bz.appendChild(eb);
+    td(bz, 'min-width:200px;');
+    td(s0.bizEmail ? escAttr(s0.bizEmail) : '<span class="rc-warn">이메일 없음</span>', 'font-size:.8rem;');
+    td('<div class="ti-parts">' + g.parts.map(p => `${PAY_LABEL[p.k]} ${p.paidAt ? rcDayLbl(p.paidAt) : '날짜 없음'} · ${tiWon(p.amt)}${g.names.length > 1 ? ' · ' + escAttr(p.s.customer || '') : ''}${p.s[p.k + 'Method'] ? '' : ' <span class="rc-warn">(결제수단 미입력)</span>'}`).join('<br>') + '</div>');
+    td(`<b>${tiWon(g.supply)}</b>`, 'text-align:right;white-space:nowrap;');
+    td(tiWon(g.vat), 'text-align:right;white-space:nowrap;');
+    td(`<b>${tiWon(g.amt)}</b>`, 'text-align:right;white-space:nowrap;');
+    const no = document.createElement('input'); no.type = 'text'; no.value = g.no; no.placeholder = '승인번호 등'; no.style.cssText = 'width:120px;padding:4px;font-size:.8rem;';
+    no.onchange = () => { g.parts.forEach(p => { tiFix(p.s); p.s[p.k + 'TiNo'] = no.value.trim(); }); save(); };
+    td(no);
+    const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+    const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
+    if (!g.st) {
+      mk('✅ 발급 완료', 'btn-submit', () => {
+        if (!ok && !confirm('사업자번호·상호가 아직 없습니다.\n홈택스에서 발급을 마쳤다면 그대로 완료 처리할까요?')) return;
+        tiSet(g.parts, '발급', no.value.trim());
+      });
+      mk('➖ 제외', 'btn-clear', () => { const why = prompt('제외하는 이유를 적어 주세요 (예: 카드 결제, 현금영수증으로 처리)', g.no); if (why !== null) tiSet(g.parts, '제외', why.trim()); });
+    } else {
+      if (g.st === '발급') { const d = document.createElement('input'); d.type = 'date'; d.value = g.at || ''; d.title = '발급일'; d.style.cssText = 'width:122px;padding:2px;font-size:.72rem;'; d.onchange = () => { g.parts.forEach(p => { tiFix(p.s); p.s[p.k + 'TiAt'] = d.value; tiSync(p.s); }); save(); }; act.appendChild(d); }
+      mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('발급 대기로 되돌릴까요?')) tiSet(g.parts, ''); });
+    }
+    td(act);
+    body.appendChild(tr);
+  });
+  tiSelInfo();
+}
+function tiSelInfo() {
+  const list = tiGroups().filter(g => tiSel.has(g.key) && g.st !== '발급');
+  $('tiSelInfo').textContent = list.length ? `${list.length}건 선택 · ${tiWon(list.reduce((a, g) => a + g.amt, 0))}원` : '';
+}
+$('tiView').onchange = () => { tiSel.clear(); $('tiAll').checked = false; renderTi(); };
+$('tiMonth').onchange = renderTi;
+$('tiQ').oninput = renderTi;
+$('tiAll').onchange = () => {
+  tiFiltered(tiGroups()).filter(g => g.st !== '발급').forEach(g => { $('tiAll').checked ? tiSel.add(g.key) : tiSel.delete(g.key); });
+  renderTi();
+};
+$('tiDoneSel').onclick = () => {
+  const list = tiGroups().filter(g => tiSel.has(g.key) && g.st !== '발급');
+  if (!list.length) { alert('발급 완료 처리할 건을 먼저 체크해 주세요.'); return; }
+  if (!confirm(`${list.length}건 (${tiWon(list.reduce((a, g) => a + g.amt, 0))}원)을 오늘 날짜로 발급 완료 처리할까요?\n홈택스에서 발급을 마친 뒤에 눌러 주세요.`)) return;
+  tiSet(list.flatMap(g => g.parts), '발급');
+  $('tiAll').checked = false;
+};
+$('tiExcel').onclick = () => {
+  if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  const all = tiGroups(), sel = all.filter(g => tiSel.has(g.key));
+  const rows = sel.length ? sel : tiFiltered(all);
+  if (!rows.length) { alert('내려받을 건이 없습니다.'); return; }
+  const a = [['작성일자', '발급 기한', '공급받는자 사업자번호', '상호', '대표자', '사업장 주소', '업태', '종목', '이메일', '담당자', '품목', '공급가액', '세액', '합계', '입금 내역', '현장(고객)', '상태', '발급일', '승인번호·메모', '사업자등록증']];
+  rows.forEach(g => {
+    const s0 = g.s0;
+    a.push([g.write, g.due, fmtBizNo(s0.bizNo), s0.bizName || '', s0.bizCeo || '', s0.bizAddr || '', s0.bizType || '', s0.bizItem || '', s0.bizEmail || '', s0.bizManager || '', s0.bizGoods || '창호공사',
+      g.supply, g.vat, g.amt, g.parts.map(p => `${PAY_LABEL[p.k]} ${p.paidAt} ${tiWon(p.amt)}`).join(' / '), g.names.join(', '), g.st || '대기', g.at || '', g.no || '', s0.bizCertUrl || '']);
+  });
+  a.push([]); a.push(['합계', '', '', '', '', '', '', '', '', '', '', rows.reduce((x, g) => x + g.supply, 0), rows.reduce((x, g) => x + g.vat, 0), rows.reduce((x, g) => x + g.amt, 0)]);
+  const ws = XLSX.utils.aoa_to_sheet(a);
+  ws['!cols'] = [12, 12, 15, 18, 10, 30, 10, 12, 24, 16, 12, 12, 11, 12, 34, 16, 7, 12, 16, 30].map(w => ({ wch: w }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '세금계산서');
+  XLSX.writeFile(wb, `세금계산서_발급목록_${todayStr()}.xlsx`);
 };
 
 function getForm() {
@@ -3929,6 +4383,7 @@ function render() {
   renderFilter();
   try { renderQuoteList(); } catch (e) {}
   try { renderRc(); } catch (e) {}
+  try { renderTi(); } catch (e) {}
   const rows = schedules.filter(s => matchRow(s));
   $('count').textContent = schedules.length ? (isFiltered() ? `(${rows.length}/${schedules.length}건)` : `(${schedules.length}건)`) : '';
   if (!rows.length) {
