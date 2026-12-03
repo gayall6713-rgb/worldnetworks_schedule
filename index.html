@@ -603,7 +603,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div id="rcImpSum" class="rc-banner"></div>
     <div class="rc-bulk"><label class="chk" style="margin:0;"><input type="checkbox" id="rcImpAll"> 전체 선택</label><span id="rcImpSel" class="hint" style="margin:0;"></span></div>
     <div class="table-responsive" style="max-height:55vh;overflow:auto;"><table class="rc-tbl"><thead><tr><th></th><th>판정</th><th>발급일</th><th>발급 금액</th><th>발급 번호</th><th>승인번호</th><th>맞춰 볼 입금 건 (바꿀 수 있어요)</th></tr></thead><tbody id="rcImpBody"></tbody></table></div>
-    <div class="hint" style="margin-top:8px;line-height:1.6;">• <b>금액</b>이 같은 입금 건 중에서 <b>발급 번호 뒷자리·고객명·날짜</b>가 맞는 건을 자동으로 골랐어요. <b style="color:#e8590c;">확인 필요</b>는 후보가 여러 개라 직접 골라 주세요.<br>• 체크한 건만 <b>파일의 발급일·승인번호</b>로 발급 완료 처리됩니다. 취소 거래는 건너뜁니다.</div>
+    <div class="hint" style="margin-top:8px;line-height:1.6;">• <b>금액</b>이 같은 입금 건(한 일정의 <b>계약금+중도금+잔금을 합친 금액</b> 포함) 중에서 <b>발급 번호 뒷자리·고객명·날짜</b>가 맞는 건을 자동으로 골랐어요. <b style="color:#e8590c;">확인 필요</b>는 후보가 여러 개라 직접 골라 주세요.<br>• 체크한 건만 <b>파일의 발급일·승인번호</b>로 발급 완료 처리됩니다. 취소 거래는 건너뜁니다.</div>
     <div style="display:flex;gap:8px;margin-top:10px;">
       <button type="button" class="btn btn-submit" id="rcImpApply" style="margin:0;">✅ 체크한 건 발급 완료 처리</button>
       <button type="button" class="btn btn-clear" id="rcImpCancel" style="margin:0;">취소</button>
@@ -941,7 +941,8 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
       • 기한은 <b>입금일부터 5일</b>입니다. 넘겨도 <b>10일 안에</b> 발급하면 가산세가 20% → 10%로 줄어요.<br>
       • 손님이 연락처가 아닌 <b>다른 번호(가족 휴대폰 등)</b>로 요청하면 ‘발급 번호’ 칸에 적어 두세요. <b>사업자 손님</b>은 용도를 ‘지출증빙’으로 바꾸고 사업자번호를 적으세요.<br>
       • 손님 번호를 모르면 홈택스에서 <b>국세청 지정번호 010-000-1234</b>로 자진발급하세요. 따로 요청하신 분은 바로 발급하고 [발급 완료]만 눌러 주세요.<br>
-      • 사업자 손님이라 세금계산서로 처리했거나 발급이 필요 없는 건은 [제외]를 누르세요.
+      • 사업자 손님이라 세금계산서로 처리했거나 발급이 필요 없는 건은 [제외]를 누르세요.<br>
+      • <b>공사 총금액이 10만원 미만</b>인 건은 회사 방침에 따라 <b>발급하지 않고</b> ‘제외’에 자동으로 들어갑니다. 손님이 <b>요청하면</b> [🙋 손님 요청]을 눌러 발급 대기로 옮기세요 (요청하면 발급해야 합니다).
     </div>
   </div>
 
@@ -3570,7 +3571,9 @@ function rcRows() {
       const st = rcState(s, k);
       const vt = s.vatType === '없음' ? 0 : amt - Math.round(amt / 1.1);
       const totalDeal = grandOf(s) || amt;
-      out.push({ s, k, amt, m, paidAt, st: st.st, at: st.at, due: paidAt ? rcAddDays(paidAt, 5) : '', supply: amt - vt, vat: vt, small: totalDeal < 100000,
+      const small = totalDeal < 100000, req = !!s[k + 'RcReq'];
+      const auto = small && !req && !st.st;   // 10만원 미만: 회사 방침상 발급 안 함 (손님이 요청하면 발급)
+      out.push({ s, k, amt, m, paidAt, st: auto ? '제외' : st.st, auto, req, at: st.at, due: paidAt ? rcAddDays(paidAt, 5) : '', supply: amt - vt, vat: vt, small,
         id: rcIdOf(s), own: !!(s.rcId || '').trim(), use: s.receiptType === '지출증빙' ? '지출증빙' : '소득공제' });
     });
   });
@@ -3609,9 +3612,9 @@ function rcSet(list, st, memo) {
 }
 function rcDueTag(r) {
   if (r.st === '발급') return ['✅ ' + (r.at ? rcDayLbl(r.at) : '발급'), 'rc-ok'];
+  if (r.auto) return ['➖ 10만원 미만 · 발급 안 함', 'rc-muted'];
   if (r.st === '제외') return ['➖ 제외', 'rc-muted'];
   if (!r.due) return ['입금일 없음', 'rc-warn'];
-  if (r.small) return ['요청 시 발급', 'rc-muted'];
   const d = rcDiff(r.due, todayStr());
   if (d < -5) return [`⛔ ${-d}일 지남`, 'rc-over'];
   if (d < 0) return [`⚠️ ${-d}일 지남 (감면 가능)`, 'rc-over'];
@@ -3627,7 +3630,7 @@ function rcFiltered(all) {
 }
 function renderRc() {
   if (!$('rcBody')) return;
-  const all = rcRows(), todo = all.filter(r => !r.st && !r.small);
+  const all = rcRows(), todo = all.filter(r => !r.st);
   const t = todayStr(), next = rcNextDay();
   const late = todo.filter(r => r.due && r.due < t), today = todo.filter(r => r.due === t);
   const before = next ? todo.filter(r => r.due && r.due >= t && r.due < next) : [];
@@ -3658,7 +3661,7 @@ function renderRc() {
     const [dt, dc] = rcDueTag(r);
     if (!r.st && /rc-over/.test(dc)) tr.style.background = '#fff5f5';
     const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = rcSel.has(key); cb.disabled = r.st === '발급';
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = rcSel.has(key); cb.disabled = r.st === '발급' || r.auto;
     cb.onchange = () => { cb.checked ? rcSel.add(key) : rcSel.delete(key); rcSelInfo(); };
     td(cb);
     td(r.paidAt ? rcDayLbl(r.paidAt) : '-', 'white-space:nowrap;');
@@ -3679,7 +3682,7 @@ function renderRc() {
     us.value = exp ? '지출증빙' : '현금영수증';
     us.onchange = () => { r.s.receiptType = us.value; save(); };
     td(us);
-    td(PAY_LABEL[r.k] + (r.small ? '<div class="hint" style="margin:0;">10만원 미만</div>' : ''), 'white-space:nowrap;');
+    td(PAY_LABEL[r.k] + (r.small ? `<div class="hint" style="margin:0;">10만원 미만${r.req ? ' · <b class="rc-warn">손님 요청</b>' : ''}</div>` : ''), 'white-space:nowrap;');
     td(r.m || '<span class="rc-warn">미입력</span>', 'white-space:nowrap;');
     td(`<b>${r.amt.toLocaleString('ko-KR')}</b>`, 'text-align:right;white-space:nowrap;');
     td(`${r.supply.toLocaleString('ko-KR')} / ${r.vat.toLocaleString('ko-KR')}`, 'text-align:right;white-space:nowrap;font-size:.8rem;color:#555;');
@@ -3688,8 +3691,11 @@ function renderRc() {
     td(no);
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
     const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
-    if (!r.st) {
+    if (r.auto) {
+      mk('🙋 손님 요청 → 발급 대기', 'btn-submit', () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; } rcFix(r.s); r.s[r.k + 'RcReq'] = true; save(); });
+    } else if (!r.st) {
       mk('✅ 발급 완료', 'btn-submit', () => rcSet([r], '발급', no.value.trim()));
+      if (r.small && r.req) mk('↩ 요청 취소', 'btn-clear', () => { r.s[r.k + 'RcReq'] = false; save(); });
       mk('➖ 제외', 'btn-clear', () => { const why = prompt('제외하는 이유를 적어 주세요 (예: 세금계산서 발행, 카드 결제)', r.s[r.k + 'RcNo'] || ''); if (why !== null) rcSet([r], '제외', why.trim()); });
     } else {
       if (r.st === '발급') { const d = document.createElement('input'); d.type = 'date'; d.value = r.at || ''; d.style.cssText = 'width:122px;padding:2px;font-size:.72rem;'; d.onchange = () => { rcFix(r.s); r.s[r.k + 'RcAt'] = d.value; rcSync(r.s); save(); }; act.appendChild(d); }
@@ -3708,7 +3714,7 @@ $('rcView').onchange = () => { rcSel.clear(); $('rcAll').checked = false; render
 $('rcMonth').onchange = renderRc;
 $('rcQ').oninput = renderRc;
 $('rcAll').onchange = () => {
-  const rows = rcFiltered(rcRows()).filter(r => r.st !== '발급');
+  const rows = rcFiltered(rcRows()).filter(r => r.st !== '발급' && !r.auto);
   rows.forEach(r => { const k = r.s.id + '|' + r.k; $('rcAll').checked ? rcSel.add(k) : rcSel.delete(k); });
   renderRc();
 };
@@ -3815,34 +3821,50 @@ function rcImpScore(rec, r) {
   if (rec.use && rec.use === r.use) sc += 3;
   return { sc, why };
 }
+/* 한 일정의 계약금·중도금·잔금을 한 번에 발급한 경우도 맞추기 위해,
+   일정마다 발급 대기 중인 입금 건의 조합(1~3건)을 '후보'로 만듭니다. key = 일정id|deposit,balance */
+function rcImpUnits(pend) {
+  const by = {}; pend.forEach(r => (by[r.s.id] = by[r.s.id] || []).push(r));
+  const units = [];
+  Object.values(by).forEach(list => {
+    const n = list.length;
+    for (let m = 1; m < (1 << n); m++) {
+      const parts = list.filter((_, i) => m & (1 << i));
+      const days = parts.map(r => r.paidAt).filter(Boolean).sort();
+      units.push({ key: parts[0].s.id + '|' + parts.map(r => r.k).join(','), parts, s: parts[0].s, k: parts[0].k, multi: parts.length > 1,
+        amt: parts.reduce((x, r) => x + r.amt, 0), paidAt: days.pop() || '', id: parts[0].id, use: parts[0].use });
+    }
+  });
+  return units;
+}
+const rcUnitLbl = u => `${u.s.customer || '이름 없음'} · ${u.parts.map(r => PAY_LABEL[r.k]).join('+')} · ${u.amt.toLocaleString('ko-KR')}원 · 입금 ${u.paidAt ? rcDayLbl(u.paidAt) : '-'}`;
 function rcImpMatch(recs) {
-  const pend = rcRows().filter(r => !r.st);
+  const pend = rcRows().filter(r => !r.st || r.auto);
   const done = rcRows().filter(r => r.st === '발급');
+  const units = rcImpUnits(pend);
   const pairs = [];
   recs.forEach((rec, ri) => {
     rec.dup = rec.no && done.find(r => String(r.s[r.k + 'RcNo'] || '').includes(rec.no));
-    rec.cands = pend.filter(r => r.amt === rec.amt).map(r => ({ r, ...rcImpScore(rec, r) })).sort((a, b) => b.sc - a.sc);
+    rec.cands = units.filter(u => u.amt === rec.amt).map(u => { const x = rcImpScore(rec, u); if (u.multi) { x.sc -= 2; x.why.push(u.parts.map(r => PAY_LABEL[r.k]).join('+') + ' 합계'); } return { r: u, ...x }; }).sort((a, b) => b.sc - a.sc);
     if (!rec.dup) rec.cands.forEach(c => pairs.push({ ri, c }));
   });
   const usedR = new Set(), usedP = new Set();
   pairs.sort((a, b) => b.c.sc - a.c.sc).forEach(({ ri, c }) => {
-    const key = c.r.s.id + '|' + c.r.k;
-    if (usedR.has(ri) || usedP.has(key) || c.sc < -5) return;
-    usedR.add(ri); usedP.add(key);
-    const rec = recs[ri]; rec.pick = key;
+    const pk = c.r.parts.map(r => r.s.id + '|' + r.k);
+    if (usedR.has(ri) || pk.some(k => usedP.has(k)) || c.sc < -5) return;
+    usedR.add(ri); pk.forEach(k => usedP.add(k));
+    const rec = recs[ri]; rec.pick = c.r.key;
     const rivals = rec.cands.filter(x => x !== c && x.sc >= c.sc - 15).length;
     const sameAmtRecs = recs.filter(x => x.amt === rec.amt && !x.dup).length;
     rec.sure = c.sc >= 40 || (rec.cands.length === 1 && sameAmtRecs === 1 && c.sc >= 0) || (c.sc >= 25 && !rivals);
     rec.why = c.why;
   });
-  return pend;
+  return { pend, units };
 }
 function rcImpOpen(parsed) {
   rcImp = parsed.recs;
-  const pend = rcImpMatch(rcImp);
+  const { units } = rcImpMatch(rcImp);
   const body = $('rcImpBody'); body.innerHTML = '';
-  const byKey = {}; pend.forEach(r => byKey[r.s.id + '|' + r.k] = r);
-  const lbl = r => `${r.s.customer || '이름 없음'} · ${PAY_LABEL[r.k]} · ${r.amt.toLocaleString('ko-KR')}원 · 입금 ${r.paidAt ? rcDayLbl(r.paidAt) : '-'}`;
   let nSure = 0, nChk = 0, nNo = 0, nDup = 0;
   rcImp.forEach((rec, idx) => {
     const tr = document.createElement('tr');
@@ -3850,9 +3872,11 @@ function rcImpOpen(parsed) {
     const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.dataset.i = idx;
     const sel = document.createElement('select'); sel.style.cssText = 'width:100%;min-width:220px;padding:4px;font-size:.8rem;';
     sel.innerHTML = '<option value="">— 맞는 건 없음 (건너뜀) —</option>';
-    const sameAmt = rec.cands.map(c => c.r), others = pend.filter(r => !sameAmt.includes(r));
-    if (sameAmt.length) { const og = document.createElement('optgroup'); og.label = '금액이 같은 입금 건'; sameAmt.forEach(r => { const o = document.createElement('option'); o.value = r.s.id + '|' + r.k; o.textContent = lbl(r); og.appendChild(o); }); sel.appendChild(og); }
-    if (others.length) { const og = document.createElement('optgroup'); og.label = '그 밖의 발급 대기 건 (금액 다름)'; others.forEach(r => { const o = document.createElement('option'); o.value = r.s.id + '|' + r.k; o.textContent = lbl(r); og.appendChild(o); }); sel.appendChild(og); }
+    const sameAmt = rec.cands.map(c => c.r);
+    const others = units.filter(u => !sameAmt.includes(u) && (!u.multi || units.filter(v => v.s === u.s).length <= 7)).sort((a, b) => (a.s.customer || '').localeCompare(b.s.customer || '', 'ko') || a.parts.length - b.parts.length);
+    const addG = (label, list) => { if (!list.length) return; const og = document.createElement('optgroup'); og.label = label; list.forEach(u => { const o = document.createElement('option'); o.value = u.key; o.textContent = rcUnitLbl(u); og.appendChild(o); }); sel.appendChild(og); };
+    addG('금액이 같은 입금 건', sameAmt);
+    addG('그 밖의 발급 대기 건 (금액 다름)', others);
     sel.value = rec.pick || '';
     let tag;
     if (rec.dup) { tag = '<span class="rc-muted">이미 처리됨</span>'; cb.disabled = true; sel.disabled = true; nDup++; }
@@ -3901,24 +3925,26 @@ $('rcImpClose').onclick = $('rcImpCancel').onclick = () => { $('rcImpModal').sty
 $('rcImpApply').onclick = () => {
   const rows = [...document.querySelectorAll('#rcImpBody tr')].map(tr => ({ cb: tr.querySelector('input[type=checkbox]'), sel: tr.querySelector('select') })).filter(x => x.cb && x.cb.checked && x.sel && x.sel.value);
   if (!rows.length) { alert('발급 완료 처리할 건을 체크해 주세요.'); return; }
-  const keys = rows.map(x => x.sel.value);
+  const keys = rows.flatMap(x => { const [id, ks] = x.sel.value.split('|'); return ks.split(',').map(k => id + '|' + k); });
   if (new Set(keys).size !== keys.length) { alert('같은 입금 건이 두 줄에 골라져 있어요. 한 줄만 남겨 주세요.'); return; }
   if (!confirm(`${rows.length}건을 파일의 발급일·승인번호로 발급 완료 처리할까요?`)) return;
   const map = {}; rcRows().forEach(r => map[r.s.id + '|' + r.k] = r);
   let n = 0;
   rows.forEach(x => {
-    const rec = rcImp[+x.cb.dataset.i], r = map[x.sel.value]; if (!r || r.st) return;
+    const rec = rcImp[+x.cb.dataset.i], [sid, ks] = x.sel.value.split('|');
+    ks.split(',').forEach(k => { const r = map[sid + '|' + k]; if (!r || (r.st && !r.auto)) return;
     rcFix(r.s);
     r.s[r.k + 'Rc'] = '발급';
     r.s[r.k + 'RcAt'] = rec.day || todayStr();
     if (rec.idFull && rec.idFull !== '0100001234' && rec.idFull.length >= 10 && rec.idFull !== String(r.s.phone || '').replace(/\D/g, '') && rec.idFull !== String(r.s.rcId || '').replace(/\D/g, '')) r.s.rcId = rec.idFull.length === 11 ? rec.idFull.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3') : rec.idFull;
     if (rec.no) r.s[r.k + 'RcNo'] = rec.no + (r.s[r.k + 'RcNo'] && !String(r.s[r.k + 'RcNo']).includes(rec.no) ? ' / ' + r.s[r.k + 'RcNo'] : '');
     rcSync(r.s); n++;
+    });
   });
   rcSel.clear();
   save();
   $('rcImpModal').style.display = 'none';
-  alert(`${n}건을 발급 완료로 처리했습니다.`);
+  alert(`발급 ${rows.length}건 → 입금 ${n}건을 발급 완료로 처리했습니다.`);
 };
 
 /* ===== 🏢 사업자 정보 (세금계산서 · 지출증빙 손님) =====
