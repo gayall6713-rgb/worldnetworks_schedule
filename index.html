@@ -594,6 +594,22 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1202-등록증인식</div>
   </form>
 </div>
+<div id="rcImpModal" class="modal" style="z-index:73;">
+  <div class="modal-box" style="max-width:1000px;width:100%;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
+      <h4 style="margin:0;font-size:1.15rem;color:var(--primary);">📤 현금영수증 발급 내역 → 발급 완료 처리</h4>
+      <button type="button" id="rcImpClose" style="background:none;border:none;font-size:1.2rem;cursor:pointer;">✖</button>
+    </div>
+    <div id="rcImpSum" class="rc-banner"></div>
+    <div class="rc-bulk"><label class="chk" style="margin:0;"><input type="checkbox" id="rcImpAll"> 전체 선택</label><span id="rcImpSel" class="hint" style="margin:0;"></span></div>
+    <div class="table-responsive" style="max-height:55vh;overflow:auto;"><table class="rc-tbl"><thead><tr><th></th><th>판정</th><th>발급일</th><th>발급 금액</th><th>발급 번호</th><th>승인번호</th><th>맞춰 볼 입금 건 (바꿀 수 있어요)</th></tr></thead><tbody id="rcImpBody"></tbody></table></div>
+    <div class="hint" style="margin-top:8px;line-height:1.6;">• <b>금액</b>이 같은 입금 건 중에서 <b>발급 번호 뒷자리·고객명·날짜</b>가 맞는 건을 자동으로 골랐어요. <b style="color:#e8590c;">확인 필요</b>는 후보가 여러 개라 직접 골라 주세요.<br>• 체크한 건만 <b>파일의 발급일·승인번호</b>로 발급 완료 처리됩니다. 취소 거래는 건너뜁니다.</div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button type="button" class="btn btn-submit" id="rcImpApply" style="margin:0;">✅ 체크한 건 발급 완료 처리</button>
+      <button type="button" class="btn btn-clear" id="rcImpCancel" style="margin:0;">취소</button>
+    </div>
+  </div>
+</div>
 <div id="bizModal" class="modal" style="z-index:72;">
   <div class="modal-box" style="max-width:620px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;">
@@ -900,6 +916,8 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
       <h3>🧾 현금영수증 발급 관리 <span id="rcCount" style="font-size:.9rem;color:#666;"></span></h3>
       <div class="list-tools">
         <button type="button" class="btn btn-sm btn-excel" id="rcExcel" style="margin-top:0;">📥 발급 목록 엑셀</button>
+        <button type="button" class="btn btn-sm btn-submit" id="rcImpBtn" style="margin-top:0;" title="홈택스·카드단말기 등에서 받은 발급 내역 엑셀을 올리면 맞는 입금 건을 찾아 발급 완료로 처리합니다">📤 발급 내역 올리기</button>
+        <input type="file" id="rcImpFile" accept=".xlsx,.xls,.csv" style="display:none;">
       </div>
     </div>
     <div id="rcBanner" class="rc-banner"></div>
@@ -3721,6 +3739,186 @@ $('rcExcel').onclick = () => {
   ws['!cols'] = [12, 12, 12, 16, 14, 14, 8, 9, 12, 12, 10, 8, 12, 16, 30].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '현금영수증');
   XLSX.writeFile(wb, `현금영수증_발급목록_${todayStr()}.xlsx`);
+};
+
+/* ===== 📤 현금영수증 발급 내역 엑셀 올리기 → 발급 완료 자동 처리 =====
+   홈택스(현금영수증 발급·매출 내역), 카드단말기·POS, 이 앱에서 내려받은 발급 목록 등
+   제목줄 이름으로 칸을 찾아 읽고, 금액이 같은 입금 건 중 발급 번호 뒷자리·고객명·날짜로 짝을 맞춥니다. */
+let rcImp = [];
+function rcImpDay(v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (v instanceof Date && !isNaN(v)) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 86400000)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+  const t = String(v).trim();
+  const m8 = t.match(/^(20\d{2})(\d{2})(\d{2})/); if (m8) return m8[1] + '-' + m8[2] + '-' + m8[3];
+  const m = t.match(/(20\d{2})\s*[.\/\-년]\s*(\d{1,2})\s*[.\/\-월]\s*(\d{1,2})/); if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  const d = normDay(t.split(/[ T]/)[0]); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+}
+function rcImpParse(aoa) {
+  const H = {
+    date: [/발급일|승인일/, /거래일|매출일|발행일/, /일자|일시|거래시각|날짜/],
+    amt: [/^\s*(총\s*금액|합계\s*금액|거래\s*금액|결제\s*금액|승인\s*금액|발급\s*금액|금액)\s*$/, /총금액|합계금액|거래금액|결제금액|승인금액|발급금액/, /합계|총액|금액/],
+    no: [/승인번호/],
+    id: [/발급\s*번호|신분확인|식별번호|발급수단|휴대폰|핸드폰|전화|사업자\s*번호|등록번호|카드번호/],
+    name: [/고객명|성명|이름|구매자|거래처|상호/, /^\s*메모\s*$|비고/],
+    verify: [/검증결과|처리결과|발급결과/],
+    use: [/용도|거래유형|발행구분/],
+    cancel: [/거래구분|승인구분|취소|상태|구분/]
+  };
+  const bad = { amt: /공급|부가|봉사|세액|미수|잔액/, date: /입금|기한/, id: /뒤?\s*출처/ };
+  let hi = -1, cols = null;
+  for (let i = 0; i < Math.min(aoa.length, 25); i++) {
+    const row = (aoa[i] || []).map(c => String(c || '').replace(/\s+/g, ' ').trim());
+    const c = {};
+    Object.keys(H).forEach(k => { for (const re of H[k]) { const j = row.findIndex((x, n) => x && re.test(x) && !(bad[k] && bad[k].test(x)) && !Object.values(c).includes(n)); if (j >= 0) { c[k] = j; break; } } });
+    if (c.amt !== undefined && (c.no !== undefined || c.date !== undefined || c.id !== undefined || c.name !== undefined)) { hi = i; cols = c; break; }
+  }
+  if (hi < 0) return null;
+  const recs = []; let canceled = 0, failed = 0; const seen = new Set();
+  for (let i = hi + 1; i < aoa.length; i++) {
+    const r = aoa[i] || []; const g = k => cols[k] === undefined ? '' : r[cols[k]];
+    const rawAmt = String(g('amt') ?? '').trim(); const amt = toNum(rawAmt);
+    if (!amt) continue;
+    const line = r.map(x => String(x || '')).join(' ');
+    if (/합\s*계|소\s*계|총\s*계/.test(String(r[0] || '') + String(r[1] || '')) && !g('no')) continue;
+    if (/^-/.test(rawAmt) || (typeof g('amt') === 'number' && g('amt') < 0)) { canceled++; continue; }
+    const cxl = /취소/.test(String(g('cancel') || '')) || /취소거래|승인취소/.test(line), reiss = /재\s*발급|재발행/.test(line);
+    if (cols.verify !== undefined && String(g('verify')).trim() && !/정상|성공|완료/.test(String(g('verify')))) { failed++; continue; }
+    if (cols.cancel !== undefined && /^\s*1\s*$/.test(String(g('cancel')))) { canceled++; continue; }   // 홈택스 일괄발급: 거래구분 0 승인 · 1 취소
+    const no = String(g('no') || '').trim();
+    if (no && seen.has(no)) continue; if (no) seen.add(no);
+    let idRaw = String(g('id') ?? '').trim(); if (/^1\d{9}$/.test(idRaw)) idRaw = '0' + idRaw;   // 엑셀이 휴대폰 앞자리 0을 지운 경우
+    const useV = String(g('use') ?? '').trim();
+    recs.push({ i, cxl, reiss, day: rcImpDay(g('date')), amt, no, idRaw, id4: (idRaw.match(/(\d{4})\D*$/) || [])[1] || '', name: String(g('name') || '').trim(), idFull: /\*/.test(idRaw) ? '' : idRaw.replace(/\D/g, ''), use: /지출|^1$/.test(useV) ? '지출증빙' : /소득|개인|^0$/.test(useV) ? '소득공제' : '' });
+  }
+  // 취소 후 재발급: 같은 손님(이름 또는 번호)·같은 금액에서 '재발급' 표시가 있으면 가장 늦게 발급한 건만 유효
+  const keep = new Set();
+  recs.filter(r => r.cxl && r.reiss).forEach(r => {
+    const grp = recs.filter(x => x.amt === r.amt && ((r.name && x.name === r.name) || (r.idFull && x.idFull === r.idFull)));
+    const last = grp.sort((a, b) => (a.day + a.no) < (b.day + b.no) ? 1 : -1)[0];
+    if (last && last.cxl) keep.add(last);
+  });
+  const out = recs.filter(r => { if (r.cxl && !keep.has(r)) { canceled++; return false; } if (keep.has(r)) r.reissued = true; return true; });
+  return { recs: out, canceled, failed, cols };
+}
+function rcImpScore(rec, r) {
+  let sc = 0, idBad = false; const why = [];
+  const rid = String(r.id || '').replace(/\D/g, '');
+  if (rec.id4) {
+    if (rid && rec.idFull && rec.idFull.length >= 10 && rid === rec.idFull) { sc += 60; why.push('발급 번호'); }
+    else if (rid && rid.endsWith(rec.id4)) { sc += 50; why.push('번호 뒷자리'); }
+    else if (rec.id4 === '1234' && (!rid || rid === '0100001234')) { sc += 25; why.push('지정번호'); }
+    else if (rid) { sc -= 40; idBad = true; }
+  }
+  if (rec.name && r.s.customer) { const a = rec.name.replace(/\s/g, ''), b = r.s.customer.replace(/\s/g, ''); if (a && b && (a.includes(b) || b.includes(a))) { sc += 45; why.push('고객명'); if (idBad) { sc += 40; why.push('다른 번호로 발급'); } } }
+  if (rec.day && r.paidAt) { const d = rcDiff(rec.day, r.paidAt); if (d >= 0 && d <= 15) { sc += 20 - d; why.push('날짜'); } else if (d < 0 && d >= -3) sc += 2; else sc -= 10; }
+  if (rec.use && rec.use === r.use) sc += 3;
+  return { sc, why };
+}
+function rcImpMatch(recs) {
+  const pend = rcRows().filter(r => !r.st);
+  const done = rcRows().filter(r => r.st === '발급');
+  const pairs = [];
+  recs.forEach((rec, ri) => {
+    rec.dup = rec.no && done.find(r => String(r.s[r.k + 'RcNo'] || '').includes(rec.no));
+    rec.cands = pend.filter(r => r.amt === rec.amt).map(r => ({ r, ...rcImpScore(rec, r) })).sort((a, b) => b.sc - a.sc);
+    if (!rec.dup) rec.cands.forEach(c => pairs.push({ ri, c }));
+  });
+  const usedR = new Set(), usedP = new Set();
+  pairs.sort((a, b) => b.c.sc - a.c.sc).forEach(({ ri, c }) => {
+    const key = c.r.s.id + '|' + c.r.k;
+    if (usedR.has(ri) || usedP.has(key) || c.sc < -5) return;
+    usedR.add(ri); usedP.add(key);
+    const rec = recs[ri]; rec.pick = key;
+    const rivals = rec.cands.filter(x => x !== c && x.sc >= c.sc - 15).length;
+    const sameAmtRecs = recs.filter(x => x.amt === rec.amt && !x.dup).length;
+    rec.sure = c.sc >= 40 || (rec.cands.length === 1 && sameAmtRecs === 1 && c.sc >= 0) || (c.sc >= 25 && !rivals);
+    rec.why = c.why;
+  });
+  return pend;
+}
+function rcImpOpen(parsed) {
+  rcImp = parsed.recs;
+  const pend = rcImpMatch(rcImp);
+  const body = $('rcImpBody'); body.innerHTML = '';
+  const byKey = {}; pend.forEach(r => byKey[r.s.id + '|' + r.k] = r);
+  const lbl = r => `${r.s.customer || '이름 없음'} · ${PAY_LABEL[r.k]} · ${r.amt.toLocaleString('ko-KR')}원 · 입금 ${r.paidAt ? rcDayLbl(r.paidAt) : '-'}`;
+  let nSure = 0, nChk = 0, nNo = 0, nDup = 0;
+  rcImp.forEach((rec, idx) => {
+    const tr = document.createElement('tr');
+    const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.dataset.i = idx;
+    const sel = document.createElement('select'); sel.style.cssText = 'width:100%;min-width:220px;padding:4px;font-size:.8rem;';
+    sel.innerHTML = '<option value="">— 맞는 건 없음 (건너뜀) —</option>';
+    const sameAmt = rec.cands.map(c => c.r), others = pend.filter(r => !sameAmt.includes(r));
+    if (sameAmt.length) { const og = document.createElement('optgroup'); og.label = '금액이 같은 입금 건'; sameAmt.forEach(r => { const o = document.createElement('option'); o.value = r.s.id + '|' + r.k; o.textContent = lbl(r); og.appendChild(o); }); sel.appendChild(og); }
+    if (others.length) { const og = document.createElement('optgroup'); og.label = '그 밖의 발급 대기 건 (금액 다름)'; others.forEach(r => { const o = document.createElement('option'); o.value = r.s.id + '|' + r.k; o.textContent = lbl(r); og.appendChild(o); }); sel.appendChild(og); }
+    sel.value = rec.pick || '';
+    let tag;
+    if (rec.dup) { tag = '<span class="rc-muted">이미 처리됨</span>'; cb.disabled = true; sel.disabled = true; nDup++; }
+    else if (rec.pick && rec.sure) { tag = (rec.reissued ? '<span class="rc-warn">🔁 재발급</span><br>' : '') + `<span class="rc-ok">✅ 일치</span><div class="hint" style="margin:0;">${escAttr((rec.why || []).join('·'))}</div>`; cb.checked = true; nSure++; }
+    else if (rec.pick) { tag = '<span class="rc-warn">⚠️ 확인 필요</span>'; nChk++; }
+    else { tag = '<span class="rc-over">❓ 못 찾음</span>'; nNo++; }
+    sel.onchange = () => { cb.checked = !!sel.value; rcImpSelInfo(); };
+    cb.onchange = () => { if (cb.checked && !sel.value) { alert('맞춰 볼 입금 건을 먼저 골라 주세요.'); cb.checked = false; } rcImpSelInfo(); };
+    td(cb); td(tag, 'white-space:nowrap;');
+    td(rec.day ? rcDayLbl(rec.day) : '<span class="rc-warn">없음→오늘</span>', 'white-space:nowrap;');
+    td(`<b>${rec.amt.toLocaleString('ko-KR')}</b>`, 'text-align:right;white-space:nowrap;');
+    td(escAttr(rec.idRaw || '-') + (rec.name ? `<div class="hint" style="margin:0;">${escAttr(rec.name)}</div>` : ''), 'white-space:nowrap;font-size:.8rem;');
+    td(escAttr(rec.no || '-'), 'font-size:.8rem;');
+    td(sel);
+    body.appendChild(tr);
+  });
+  if (!rcImp.length) body.innerHTML = '<tr><td colspan="7" class="empty">파일에서 발급 건을 찾지 못했습니다.</td></tr>';
+  $('rcImpSum').innerHTML = `파일에서 발급 <b>${rcImp.length}건</b>을 읽었어요` + (parsed.canceled ? ` (취소 거래 ${parsed.canceled}건 건너뜀)` : '') + (parsed.failed ? ` <b class="rc-over">(검증 오류 ${parsed.failed}건은 발급 안 된 것으로 보고 건너뜀)</b>` : '') + `<br><span class="rc-ok">✅ 자동 일치 ${nSure}건</span> · <span class="rc-warn">⚠️ 확인 필요 ${nChk}건</span> · <span class="rc-over">❓ 못 찾음 ${nNo}건</span>` + (nDup ? ` · <span class="rc-muted">이미 처리됨 ${nDup}건</span>` : '') + (parsed.cols.id === undefined && parsed.cols.name === undefined ? '<br><span class="rc-warn">파일에 발급 번호·고객명 칸이 없어 금액·날짜로만 맞췄어요. 꼭 확인해 주세요.</span>' : '');
+  $('rcImpAll').checked = false;
+  rcImpSelInfo();
+  $('rcImpModal').style.display = 'flex';
+}
+function rcImpSelInfo() {
+  const cbs = [...document.querySelectorAll('#rcImpBody input[type=checkbox]')].filter(c => c.checked);
+  $('rcImpSel').textContent = cbs.length ? `${cbs.length}건 선택 · ${cbs.reduce((a, c) => a + rcImp[+c.dataset.i].amt, 0).toLocaleString('ko-KR')}원` : '';
+}
+$('rcImpBtn').onclick = () => {
+  if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; }
+  if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  $('rcImpFile').value = ''; $('rcImpFile').click();
+};
+$('rcImpFile').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const buf = await file.arrayBuffer(); let wb;
+    if (/\.csv$/i.test(file.name || '')) { let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (er) { t = new TextDecoder('euc-kr').decode(buf); } wb = XLSX.read(t, { type: 'string', cellDates: true }); }
+    else wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    let parsed = null;
+    for (const n of wb.SheetNames) { const p = rcImpParse(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' })); if (p && p.recs.length) { parsed = p; break; } if (!parsed && p) parsed = p; }
+    if (!parsed) { alert('파일에서 금액·승인번호 같은 제목줄을 찾지 못했습니다.\n홈택스에서 받은 현금영수증 발급(매출) 내역 엑셀인지 확인해 주세요.'); return; }
+    rcImpOpen(parsed);
+  } catch (err) { console.error(err); alert('엑셀 파일을 읽는 중 오류가 발생했습니다.'); }
+};
+$('rcImpAll').onchange = () => { document.querySelectorAll('#rcImpBody tr').forEach(tr => { const cb = tr.querySelector('input[type=checkbox]'), sel = tr.querySelector('select'); if (cb && !cb.disabled && sel && sel.value) cb.checked = $('rcImpAll').checked; }); rcImpSelInfo(); };
+$('rcImpClose').onclick = $('rcImpCancel').onclick = () => { $('rcImpModal').style.display = 'none'; };
+$('rcImpApply').onclick = () => {
+  const rows = [...document.querySelectorAll('#rcImpBody tr')].map(tr => ({ cb: tr.querySelector('input[type=checkbox]'), sel: tr.querySelector('select') })).filter(x => x.cb && x.cb.checked && x.sel && x.sel.value);
+  if (!rows.length) { alert('발급 완료 처리할 건을 체크해 주세요.'); return; }
+  const keys = rows.map(x => x.sel.value);
+  if (new Set(keys).size !== keys.length) { alert('같은 입금 건이 두 줄에 골라져 있어요. 한 줄만 남겨 주세요.'); return; }
+  if (!confirm(`${rows.length}건을 파일의 발급일·승인번호로 발급 완료 처리할까요?`)) return;
+  const map = {}; rcRows().forEach(r => map[r.s.id + '|' + r.k] = r);
+  let n = 0;
+  rows.forEach(x => {
+    const rec = rcImp[+x.cb.dataset.i], r = map[x.sel.value]; if (!r || r.st) return;
+    rcFix(r.s);
+    r.s[r.k + 'Rc'] = '발급';
+    r.s[r.k + 'RcAt'] = rec.day || todayStr();
+    if (rec.idFull && rec.idFull !== '0100001234' && rec.idFull.length >= 10 && rec.idFull !== String(r.s.phone || '').replace(/\D/g, '') && rec.idFull !== String(r.s.rcId || '').replace(/\D/g, '')) r.s.rcId = rec.idFull.length === 11 ? rec.idFull.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3') : rec.idFull;
+    if (rec.no) r.s[r.k + 'RcNo'] = rec.no + (r.s[r.k + 'RcNo'] && !String(r.s[r.k + 'RcNo']).includes(rec.no) ? ' / ' + r.s[r.k + 'RcNo'] : '');
+    rcSync(r.s); n++;
+  });
+  rcSel.clear();
+  save();
+  $('rcImpModal').style.display = 'none';
+  alert(`${n}건을 발급 완료로 처리했습니다.`);
 };
 
 /* ===== 🏢 사업자 정보 (세금계산서 · 지출증빙 손님) =====
