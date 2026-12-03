@@ -3483,7 +3483,7 @@ function payCell(item) {
     ts.style.cssText = 'width:auto;padding:2px;font-size:.72rem;min-width:0;';
     [['', '🧾 증빙 없음'], ...RECEIPT_TYPES.map(m => [m, '🧾 ' + rcTypeLbl(m)])].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; ts.appendChild(o); });
     ts.value = item.receiptType || '';
-    ts.onchange = () => { item.receiptType = ts.value; item.rcNone = !ts.value; if (!ts.value) { item.receiptIssued = false; item.receiptDate = ''; } save(); };
+    ts.onchange = () => { item.receiptType = ts.value; if (!ts.value) { item.receiptIssued = false; item.receiptDate = ''; rcReset(item); } save(); };
     row.appendChild(ts);
     if (item.receiptType === '세금계산서' || item.receiptType === '지출증빙') {
       const bb = document.createElement('button'); bb.type = 'button'; bb.className = 'btn btn-mini btn-reset';
@@ -3558,13 +3558,16 @@ function rcState(s, k) {
   if (isCashRc(s.receiptType) && s.receiptIssued && (!rd || !pd || pd <= rd)) return { st: '발급', at: rd };
   return { st: '', at: '' };
 }
-/* 일정에서 증빙을 '없음/발급 안 함'으로 직접 지운 건은 현금영수증 관리에서 뺌
-   (예전에 지운 건: 증빙 종류는 비었는데 입금 건별 '발급' 기록만 남아 있는 경우도 지운 것으로 봄) */
-const rcOff = s => !s.receiptType && (!!s.rcNone || PAY_PARTS.some(k => s[k + 'Rc'] === '발급'));
+/* 일정에서 증빙을 '발급 안 함'으로 지우면 입금 건별 '발급' 기록도 풀어서 현금영수증 탭에 '발급 대기'로 다시 올림 (나중에 검토)
+   승인번호·메모는 남겨 둠. '제외' 처리한 건은 그대로 둠 */
+function rcReset(s) {
+  PAY_PARTS.forEach(k => { if (s[k + 'Rc'] === '발급') { s[k + 'Rc'] = ''; s[k + 'RcAt'] = ''; } });
+}
 function rcRows() {
   const out = [];
   schedules.forEach(s => {
-    if (s.receiptType === '세금계산서' || rcOff(s)) return;
+    if (s.receiptType === '세금계산서') return;
+    if (!s.receiptType) rcReset(s);   // 예전에 지운 건도 발급 대기로
     PAY_PARTS.forEach(k => {
       if (!s[k + 'Paid']) return;
       const amt = toNum(s[k]); if (!amt) return;
@@ -3586,7 +3589,7 @@ function rcRows() {
 function rcSync(s) {   // 일정 전체의 증빙 표시도 맞춰 줌 (목록·안내장에 쓰임)
   const parts = PAY_PARTS.filter(k => s[k + 'Paid'] && toNum(s[k]) && s[k + 'Method'] !== '카드');
   if (!parts.length) return;
-  if (!s.receiptType) { if (rcOff(s)) return; s.receiptType = '현금영수증'; }
+  if (!s.receiptType) s.receiptType = '현금영수증';
   if (!isCashRc(s.receiptType)) return;
 
   const all = parts.every(k => s[k + 'Rc'] === '발급' || s[k + 'Rc'] === '제외');
@@ -5052,10 +5055,7 @@ $('scheduleForm').addEventListener('submit', e => {
     schedules.push({ ...data, id: savedId });
   }
   const savedItem = schedules.find(x => x.id === savedId);
-  if (savedItem) {
-    if (savedItem.receiptType) savedItem.rcNone = false;
-    else if (oldType) { savedItem.rcNone = true; savedItem.receiptIssued = false; savedItem.receiptDate = ''; }
-  }
+  if (savedItem && !savedItem.receiptType && oldType) { savedItem.receiptIssued = false; savedItem.receiptDate = ''; rcReset(savedItem); }
   if (savedItem && !!savedItem.receiptIssued !== oldRc) rcLegacyApply(savedItem);
   installNotice(syncInstall(savedItem), savedItem);
   const wasEdit = !!editingId;
