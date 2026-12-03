@@ -10,6 +10,8 @@
  *  - 사람별 로그인과 권한: 직원마다 이름 + 개인 비밀번호로 들어오고, 권한(관리자/직원)에 따라 할 수 있는 일이 다릅니다.
  *    예전 공용 비밀번호(본사·직원용)도 관리자가 끌 때까지 그대로 됩니다.
  *  - 변경 기록: 누가 언제 어느 기기에서 무엇을 바꿨는지 "변경기록" 시트에 한 줄씩 남습니다.
+ *  - 입고 단가·금액: 입고할 때 단가를 넣으면 금액(수량×단가)이 "입출고" 시트 J·K칸에 함께 저장됩니다.
+ *    (예전 기록은 빈칸 그대로. 시트에서 단가만 적어 넣어도 앱에서는 금액이 계산되어 보입니다.)
  *
  * 설치 방법은 같은 폴더의 설치안내.md 를 보세요.
  */
@@ -17,7 +19,7 @@
 const APP_NAME = '월드네트웍스 재고관리';
 const TZ = 'Asia/Seoul';
 const ITEM_HEAD = ['ID', '구분', '품목명', '규격', '색상', '단위', '최소재고', '현재재고', '등록일시', '수정일시'];
-const LOG_HEAD = ['ID', '날짜', '입출고', '품목ID', '품목명', '수량', '메모', '기록일시', '기록기기'];
+const LOG_HEAD = ['ID', '날짜', '입출고', '품목ID', '품목명', '수량', '메모', '기록일시', '기록기기', '단가', '금액'];
 const EMP_HEAD = ['ID', '이름', '연락처', '메모', '등록일시', '수정일시', '권한'];
 const AUDIT_HEAD = ['일시', '이름', '권한', '기기', '작업', '내용'];
 const ELOG_HEAD = ['ID', '날짜', '구분', '직원ID', '직원이름', '품목ID', '품목명', '수량', '메모', '본사기록ID', '기록일시', '기록기기'];
@@ -296,6 +298,7 @@ function ensureStore() {
     const lg = ss.insertSheet('입출고');
     initSheet(lg, LOG_HEAD);
     lg.getRange('B:B').setNumberFormat('@');
+    lg.getRange('K:K').setNumberFormat('#,##0');
   }
   return ss;
 }
@@ -341,13 +344,18 @@ function readItems() {
 
 function readLogs() {
   const sh = sheet('입출고');
+  if (sh.getRange(1, 10).getValue() !== '단가') {   // 예전 시트에 단가·금액 칸 추가
+    sh.getRange(1, 10, 1, 2).setValues([['단가', '금액']]).setFontWeight('bold').setBackground('#e2edf5');
+    sh.getRange('K:K').setNumberFormat('#,##0');
+  }
   const v = sh.getDataRange().getValues();
   const out = [];
   for (let r = 1; r < v.length; r++) {
     const x = v[r];
     if (!x[0]) continue;
     out.push({ id: String(x[0]), date: fmtDay(x[1]), type: x[2] === '출고' ? 'out' : 'in', itemId: String(x[3]), itemName: String(x[4] || ''),
-      qty: num(x[5]), memo: String(x[6] || ''), at: x[7] instanceof Date ? fmtTime(x[7]) : String(x[7] || ''), row: r + 1 });
+      qty: num(x[5]), memo: String(x[6] || ''), at: x[7] instanceof Date ? fmtTime(x[7]) : String(x[7] || ''),
+      price: num(x[9]), amount: x[10] !== '' && x[10] != null ? num(x[10]) : Math.round(num(x[5]) * num(x[9])), row: r + 1 });
   }
   return out;
 }
@@ -437,7 +445,7 @@ function listAll(message) {
   }
   return {
     ok: true, role: 'admin', me, empPwSet: !!P.getProperty('EMP_PW_HASH'), message: message || '', items, logs: sent, logTotal: logs.length,
-    employees: emps, empLogs: esent, empLogTotal: elogs.length, empStock,
+    employees: emps, empLogs: esent, empLogTotal: elogs.length, empStock, priceSupported: true,
     sheetUrl: 'https://docs.google.com/spreadsheets/d/' + P.getProperty('SHEET_ID'),
     folderUrl: 'https://drive.google.com/drive/folders/' + P.getProperty('FOLDER_ID'),
     lastBackup: P.getProperty('LAST_BACKUP') || '', serverTime: fmtTime()
@@ -495,7 +503,10 @@ function addLog(l, device) {
   const now = fmtTime();
   const lid = newId('L');
   const memo = clean(l.memo, 80);
-  sheet('입출고').appendRow([lid, day, type === 'in' ? '입고' : '출고', it.id, itemLabel(it), qty, emp ? clean('[직원 출고] ' + emp.name + (memo ? ' · ' + memo : ''), 80) : memo, now, who(device)]);
+  const price = type === 'in' ? Math.max(0, Math.round(num(l.price) * 100) / 100) : 0;   // 단가 (입고만)
+  const amount = Math.round(qty * price);
+  sheet('입출고').appendRow([lid, day, type === 'in' ? '입고' : '출고', it.id, itemLabel(it), qty, emp ? clean('[직원 출고] ' + emp.name + (memo ? ' · ' + memo : ''), 80) : memo, now, who(device),
+    price ? price : '', price ? amount : '']);
   const sh = sheet('품목');
   sh.getRange(it.row, 8).setValue(next);
   sh.getRange(it.row, 10).setValue(now);
@@ -503,7 +514,8 @@ function addLog(l, device) {
     sheet('직원재고').appendRow([newId('E'), day, '입고', emp.id, emp.name, it.id, itemLabel(it), qty, memo || '본사 출고', lid, now, who(device)]);
     return itemLabel(it) + ' ' + qty + it.unit + ' ' + emp.name + '님에게 출고했습니다. 본사 재고 ' + next + it.unit + ', ' + emp.name + '님 재고 ' + empBal(emp.id, it.id) + it.unit;
   }
-  return itemLabel(it) + ' ' + qty + it.unit + ' ' + (type === 'in' ? '입고' : '출고') + ' 기록했습니다. 현재 ' + next + it.unit;
+  const won = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return itemLabel(it) + ' ' + qty + it.unit + ' ' + (type === 'in' ? '입고' : '출고') + ' 기록했습니다.' + (price ? ' 단가 ' + won(price) + '원 × ' + qty + ' = ' + won(amount) + '원.' : '') + ' 현재 ' + next + it.unit;
 }
 
 function dayOf(d) { return /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d : Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
