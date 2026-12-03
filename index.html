@@ -3825,20 +3825,29 @@ function rcImpScore(rec, r) {
 /* 한 일정의 계약금·중도금·잔금을 한 번에 발급한 경우도 맞추기 위해,
    일정마다 발급 대기 중인 입금 건의 조합(1~3건)을 '후보'로 만듭니다. key = 일정id|deposit,balance */
 function rcImpUnits(pend) {
-  const by = {}; pend.forEach(r => (by[r.s.id] = by[r.s.id] || []).push(r));
-  const units = [];
-  Object.values(by).forEach(list => {
+  // 같은 손님(연락처, 없으면 이름)의 입금 건끼리 묶어 조합을 만듦 → 한 일정 안 여러 번 입금, 일정 여러 개를 한 번에 발급한 경우 모두 맞춤
+  const ck = r => String(r.s.phone || '').replace(/\D/g, '') || String(r.s.customer || '').replace(/\s/g, '') || r.s.id;
+  const by = {}; pend.forEach(r => (by[ck(r)] = by[ck(r)] || []).push(r));
+  const units = [], seen = new Set();
+  const addSubsets = list => {
     const n = list.length;
     for (let m = 1; m < (1 << n); m++) {
       const parts = list.filter((_, i) => m & (1 << i));
+      const key = parts.map(r => r.s.id + '|' + r.k).join(',');
+      if (seen.has(key)) continue; seen.add(key);
       const days = parts.map(r => r.paidAt).filter(Boolean).sort();
-      units.push({ key: parts[0].s.id + '|' + parts.map(r => r.k).join(','), parts, s: parts[0].s, k: parts[0].k, multi: parts.length > 1,
+      units.push({ key, parts, s: parts[0].s, k: parts[0].k, multi: parts.length > 1, multiSch: new Set(parts.map(r => r.s.id)).size > 1,
         amt: parts.reduce((x, r) => x + r.amt, 0), paidAt: days.pop() || '', id: parts[0].id, use: parts[0].use });
     }
+  };
+  Object.values(by).forEach(list => {
+    if (list.length <= 6) addSubsets(list);
+    else { const bs = {}; list.forEach(r => (bs[r.s.id] = bs[r.s.id] || []).push(r)); Object.values(bs).forEach(l => addSubsets(l.slice(0, 6))); }
   });
   return units;
 }
-const rcUnitLbl = u => `${u.s.customer || '이름 없음'} · ${u.parts.map(r => PAY_LABEL[r.k]).join('+')} · ${u.amt.toLocaleString('ko-KR')}원 · 입금 ${u.paidAt ? rcDayLbl(u.paidAt) : '-'}`;
+const rcPartLbl = u => u.multiSch ? u.parts.map(r => `${r.paidAt ? +r.paidAt.slice(5, 7) + '/' + +r.paidAt.slice(8, 10) + ' ' : ''}${PAY_LABEL[r.k]}`).join('+') : u.parts.map(r => PAY_LABEL[r.k]).join('+');
+const rcUnitLbl = u => `${u.s.customer || '이름 없음'} · ${rcPartLbl(u)} · ${u.amt.toLocaleString('ko-KR')}원 · 입금 ${u.paidAt ? rcDayLbl(u.paidAt) : '-'}`;
 function rcImpMatch(recs) {
   const pend = rcRows().filter(r => !r.st || r.auto);
   const done = rcRows().filter(r => r.st === '발급');
@@ -3846,7 +3855,7 @@ function rcImpMatch(recs) {
   const pairs = [];
   recs.forEach((rec, ri) => {
     rec.dup = rec.no && done.find(r => String(r.s[r.k + 'RcNo'] || '').includes(rec.no));
-    rec.cands = units.filter(u => u.amt === rec.amt).map(u => { const x = rcImpScore(rec, u); if (u.multi) { x.sc -= 2; x.why.push(u.parts.map(r => PAY_LABEL[r.k]).join('+') + ' 합계'); } return { r: u, ...x }; }).sort((a, b) => b.sc - a.sc);
+    rec.cands = units.filter(u => u.amt === rec.amt).map(u => { const x = rcImpScore(rec, u); if (u.multi) { x.sc -= u.multiSch ? 4 : 2; x.why.push((u.multiSch ? '일정 ' + new Set(u.parts.map(r => r.s.id)).size + '개 · ' : '') + rcPartLbl(u) + ' 합계'); } return { r: u, ...x }; }).sort((a, b) => b.sc - a.sc);
     if (!rec.dup) rec.cands.forEach(c => pairs.push({ ri, c }));
   });
   const usedR = new Set(), usedP = new Set();
@@ -3874,7 +3883,7 @@ function rcImpOpen(parsed) {
     const sel = document.createElement('select'); sel.style.cssText = 'width:100%;min-width:220px;padding:4px;font-size:.8rem;';
     sel.innerHTML = '<option value="">— 맞는 건 없음 (건너뜀) —</option>';
     const sameAmt = rec.cands.map(c => c.r);
-    const others = units.filter(u => !sameAmt.includes(u) && (!u.multi || units.filter(v => v.s === u.s).length <= 7)).sort((a, b) => (a.s.customer || '').localeCompare(b.s.customer || '', 'ko') || a.parts.length - b.parts.length);
+    const others = units.filter(u => !sameAmt.includes(u) && !u.multiSch && (!u.multi || units.filter(v => v.s === u.s).length <= 7)).sort((a, b) => (a.s.customer || '').localeCompare(b.s.customer || '', 'ko') || a.parts.length - b.parts.length);
     const addG = (label, list) => { if (!list.length) return; const og = document.createElement('optgroup'); og.label = label; list.forEach(u => { const o = document.createElement('option'); o.value = u.key; o.textContent = rcUnitLbl(u); og.appendChild(o); }); sel.appendChild(og); };
     addG('금액이 같은 입금 건', sameAmt);
     addG('그 밖의 발급 대기 건 (금액 다름)', others);
@@ -3926,14 +3935,14 @@ $('rcImpClose').onclick = $('rcImpCancel').onclick = () => { $('rcImpModal').sty
 $('rcImpApply').onclick = () => {
   const rows = [...document.querySelectorAll('#rcImpBody tr')].map(tr => ({ cb: tr.querySelector('input[type=checkbox]'), sel: tr.querySelector('select') })).filter(x => x.cb && x.cb.checked && x.sel && x.sel.value);
   if (!rows.length) { alert('발급 완료 처리할 건을 체크해 주세요.'); return; }
-  const keys = rows.flatMap(x => { const [id, ks] = x.sel.value.split('|'); return ks.split(',').map(k => id + '|' + k); });
+  const keys = rows.flatMap(x => x.sel.value.split(','));
   if (new Set(keys).size !== keys.length) { alert('같은 입금 건이 두 줄에 골라져 있어요. 한 줄만 남겨 주세요.'); return; }
   if (!confirm(`${rows.length}건을 파일의 발급일·승인번호로 발급 완료 처리할까요?`)) return;
   const map = {}; rcRows().forEach(r => map[r.s.id + '|' + r.k] = r);
   let n = 0;
   rows.forEach(x => {
-    const rec = rcImp[+x.cb.dataset.i], [sid, ks] = x.sel.value.split('|');
-    ks.split(',').forEach(k => { const r = map[sid + '|' + k]; if (!r || (r.st && !r.auto)) return;
+    const rec = rcImp[+x.cb.dataset.i];
+    x.sel.value.split(',').forEach(pk => { const r = map[pk]; if (!r || (r.st && !r.auto)) return;
     rcFix(r.s);
     r.s[r.k + 'Rc'] = '발급';
     r.s[r.k + 'RcAt'] = rec.day || todayStr();
