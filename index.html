@@ -3570,7 +3570,8 @@ function rcRows() {
       const paidAt = normDay(s[k + 'PaidAt']);
       const st = rcState(s, k);
       const vt = s.vatType === '없음' ? 0 : amt - Math.round(amt / 1.1);
-      const totalDeal = grandOf(s) || amt;
+      // 10만원 기준은 거래 전체 금액: 공사금액과 계약금·중도금·잔금 합계 중 큰 쪽 (공사금액을 안 적은 일정도 입금 합계로 판단)
+      const totalDeal = Math.max(grandOf(s), PAY_PARTS.reduce((x, p) => x + toNum(s[p]), 0), amt);
       const small = totalDeal < 100000, req = !!s[k + 'RcReq'];
       const auto = small && !req && !st.st;   // 10만원 미만: 회사 방침상 발급 안 함 (손님이 요청하면 발급)
       out.push({ s, k, amt, m, paidAt, st: auto ? '제외' : st.st, auto, req, at: st.at, due: paidAt ? rcAddDays(paidAt, 5) : '', supply: amt - vt, vat: vt, small,
