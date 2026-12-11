@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1211-카드정산</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1211-카드전표</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1211-카드정산</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1211-카드전표</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -993,10 +993,11 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
       <input type="text" id="cdQ" placeholder="🔍 고객명·카드사·승인번호 검색" style="flex:1;min-width:140px;padding:8px;border:1px solid #ddd;border-radius:6px;">
     </div>
     <datalist id="cdCoList"><option value="신한"><option value="삼성"><option value="현대"><option value="KB국민"><option value="롯데"><option value="하나"><option value="우리"><option value="BC"><option value="NH농협"></datalist>
-    <div class="table-responsive"><table class="rc-tbl"><thead><tr><th>결제일</th><th>고객명</th><th>구분</th><th>카드 매출<br>(결제액)</th><th>카드사</th><th>승인번호</th><th>수수료</th><th>실입금액</th><th>입금일</th><th>처리</th></tr></thead><tbody id="cdBody"></tbody></table></div>
+    <div class="table-responsive"><table class="rc-tbl"><thead><tr><th>결제일</th><th>고객명</th><th>구분</th><th>카드 매출<br>(결제액)</th><th>카드사</th><th>승인번호</th><th>매출전표</th><th>수수료</th><th>실입금액</th><th>입금일</th><th>처리</th></tr></thead><tbody id="cdBody"></tbody></table></div>
     <div class="hint" style="margin-top:10px;line-height:1.6;">
       • 일정의 계약금·중도금·잔금을 결제수단 <b>‘카드’</b>로 ‘입금 완료’ 체크하면 여기에 자동으로 올라옵니다. (입금 완료 날짜 = 카드 결제일)<br>
       • <b>매출은 카드 결제액 전체</b>입니다. 통장에는 수수료를 뺀 금액이 들어오고, <b>빠진 수수료는 비용(지급수수료)</b>으로 처리합니다.<br>
+      • 결제할 때 받은 <b>카드 매출전표(영수증)</b>는 [📷 올리기]로 사진을 올리면 구글 드라이브에 저장되고, [🧾 전표 보기]로 언제든 볼 수 있습니다.<br>
       • 카드사 입금이 확인되면 실입금액을 적고 [✅ 입금 확인]을 누르세요. 실입금액을 적으면 수수료가 자동으로 계산됩니다.<br>
       • 증빙: 매출은 <b>카드 매출전표</b>, 수수료는 <b>카드사(VAN사) 가맹점 정산내역</b>을 매달 내려받아 보관하세요. 카드 결제 건은 <b>세금계산서·현금영수증을 따로 발행하지 않습니다</b> (이중 발행 주의).<br>
       • 결제일로부터 <b>7일이 지나도 입금 확인이 안 된 건</b>은 빨간색으로 표시됩니다. 카드사 정산내역을 확인해 주세요.
@@ -4481,9 +4482,10 @@ function renderCd() {
   const rows = cdFiltered(all);
   $('cdCount').textContent = `(${rows.length}건)`;
   const body = $('cdBody'); body.innerHTML = '';
-  if (!rows.length) body.innerHTML = '<tr><td colspan="10" class="empty">해당하는 건이 없습니다.</td></tr>';
+  if (!rows.length) body.innerHTML = '<tr><td colspan="11" class="empty">해당하는 건이 없습니다.</td></tr>';
   rows.forEach(r => {
     const tr = document.createElement('tr'), s = r.s, k = r.k;
+    const S = () => schedules.find(x => x.id === s.id) || s;   // 저장 뒤 목록이 새로 바뀌어도 최신 일정에 기록
     if (cdLate(r)) tr.style.background = '#fff5f5';
     const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
     const inp = (val, ph, w, fn, list) => { const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.style.cssText = `width:${w}px;padding:4px;font-size:.8rem;`; if (list) i.setAttribute('list', list); i.onchange = () => { fn(i.value.trim()); i.blur(); save(); }; return i; };
@@ -4491,31 +4493,67 @@ function renderCd() {
     td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
     td(PAY_LABEL[k], 'white-space:nowrap;');
     td(`<b>${tiWon(r.amt)}</b>${r.vat ? `<div class="hint" style="margin:0;">공급가 ${tiWon(r.supply)} + 부가세 ${tiWon(r.vat)}</div>` : ''}`, 'text-align:right;white-space:nowrap;');
-    td(inp(r.co, '카드사', 80, v => { s[k + 'CardCo'] = v; }, 'cdCoList'));
-    td(inp(r.no, '승인번호', 100, v => { s[k + 'CardNo'] = v; }));
-    const fe = inp(r.set ? tiWon(r.fee) : '', '예상 ' + tiWon(r.fee), 90, v => { s[k + 'CardFee'] = v === '' ? '' : String(toNum(v)); });
+    td(inp(r.co, '카드사', 80, v => { S()[k + 'CardCo'] = v; }, 'cdCoList'));
+    td(inp(r.no, '승인번호', 100, v => { S()[k + 'CardNo'] = v; }));
+    const im = document.createElement('div'); im.style.cssText = 'display:flex;flex-direction:column;gap:3px;font-size:.75rem;white-space:nowrap;';
+    if (s[k + 'CardImg']) {
+      im.innerHTML = `<a href="${escAttr(s[k + 'CardImg'])}" target="_blank" rel="noopener">🧾 전표 보기</a>`;
+      const del = document.createElement('a'); del.href = '#'; del.textContent = '✖ 빼기'; del.style.color = '#c92a2a';
+      del.onclick = e => { e.preventDefault(); if (confirm('이 건에서 매출전표 사진을 뺄까요?\n(드라이브에 저장된 파일은 그대로 남습니다)')) { S()[k + 'CardImg'] = ''; S()[k + 'CardImgName'] = ''; save(); } };
+      im.appendChild(del);
+    } else {
+      const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*,.heic,.heif,.pdf'; fi.style.display = 'none';
+      const ub = document.createElement('button'); ub.type = 'button'; ub.className = 'btn btn-mini btn-reset'; ub.textContent = '📷 올리기'; ub.style.cssText = 'margin:0;padding:3px 8px;font-size:.72rem;';
+      ub.onclick = () => fi.click();
+      fi.onchange = async () => {
+        const f = fi.files && fi.files[0]; if (!f) return;
+        ub.disabled = true; ub.textContent = '올리는 중...';
+        const up = await uploadCardSlip(f, `${s.customer || '고객'}_${PAY_LABEL[k]}_${(r.paidAt || '').replace(/-/g, '')}`);
+        if (up) { S()[k + 'CardImg'] = up.url; S()[k + 'CardImgName'] = up.name; save(); }
+        else { ub.disabled = false; ub.textContent = '📷 올리기'; }
+      };
+      im.appendChild(ub); im.appendChild(fi);
+    }
+    td(im);
+    const fe = inp(r.set ? tiWon(r.fee) : '', '예상 ' + tiWon(r.fee), 90, v => { S()[k + 'CardFee'] = v === '' ? '' : String(toNum(v)); });
     fe.title = r.set ? '수수료 (입력값)' : `예상 수수료 (기본 ${cdRate()}%)`;
     td(fe);
-    const ia = inp(r.set ? tiWon(r.inAmt) : '', '예상 ' + tiWon(r.inAmt), 100, v => { s[k + 'CardFee'] = v === '' ? '' : String(Math.max(r.amt - toNum(v), 0)); });
+    const ia = inp(r.set ? tiWon(r.inAmt) : '', '예상 ' + tiWon(r.inAmt), 100, v => { S()[k + 'CardFee'] = v === '' ? '' : String(Math.max(r.amt - toNum(v), 0)); });
     ia.title = '통장에 실제로 들어온 금액을 적으면 수수료가 자동으로 계산됩니다';
     td(ia);
     if (r.inAt) {
       const d = document.createElement('input'); d.type = 'date'; d.value = r.inAt; d.title = '입금 확인일'; d.style.cssText = 'width:122px;padding:2px;font-size:.72rem;';
-      d.onchange = () => { s[k + 'CardInAt'] = d.value; d.blur(); save(); };
+      d.onchange = () => { S()[k + 'CardInAt'] = d.value; d.blur(); save(); };
       td(d);
     } else td(cdLate(r) ? `<span class="rc-over">${rcDiff(todayStr(), r.paidAt)}일 지남</span>` : '<span class="rc-warn">대기</span>', 'white-space:nowrap;');
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
     const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
     if (!r.inAt) mk('✅ 입금 확인', 'btn-submit', () => {
       if (!r.set && !confirm(`실입금액을 아직 적지 않았습니다.\n예상 수수료 ${tiWon(r.fee)}원 (${cdRate()}%)으로 입금 확인할까요?\n(실제 금액이 다르면 나중에 고칠 수 있어요)`)) return;
-      if (!r.set) s[k + 'CardFee'] = String(r.fee);
-      s[k + 'CardInAt'] = todayStr(); save();
+      if (!r.set) S()[k + 'CardFee'] = String(r.fee);
+      S()[k + 'CardInAt'] = todayStr(); save();
     });
-    else mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('입금 대기로 되돌릴까요?')) { s[k + 'CardInAt'] = ''; save(); } });
+    else mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('입금 대기로 되돌릴까요?')) { S()[k + 'CardInAt'] = ''; save(); } });
     td(act);
     body.appendChild(tr);
   });
 }
+/* 카드 매출전표 사진 → 구글 드라이브 저장 (사업자등록증 올리기와 같은 방식) */
+async function uploadCardSlip(file, label) {
+  if (!canEdit()) { alert('매출전표는 관리자·직원만 올릴 수 있습니다.'); return null; }
+  if (!SCRIPT_URL || !authToken) { alert('로그인한 상태에서 인터넷이 연결되어 있어야 올릴 수 있습니다.'); return null; }
+  try {
+    if (isHeic(file)) file = await normalizeImage(file);
+    if (file.size > 8 * 1024 * 1024) { alert('8MB 이하 파일만 올릴 수 있습니다.'); return null; }
+    showSync('📎 카드 매출전표 올리는 중...');
+    const data = await fileToDataUrl(file);
+    const r = await api('uploadFile', { fileName: `카드전표_${label}_${file.name}`, mimeType: file.type || 'application/octet-stream', data });
+    if (!r || !r.ok || !r.url) throw new Error((r && r.error) || '업로드 실패');
+    showSync('✅ 카드 매출전표를 드라이브에 저장했습니다');
+    return { url: r.url, name: file.name };
+  } catch (e) { console.error(e); alert('매출전표를 올리지 못했습니다.\n' + (e.message || e)); showSync('⚠️ 매출전표 저장 실패'); return null; }
+}
+$('cdBody').addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.closest || !a.closest('#cdBody')) renderCd(); }, 0));
 $('cdView').onchange = renderCd;
 $('cdMonth').onchange = renderCd;
 $('cdQ').oninput = renderCd;
@@ -4524,11 +4562,11 @@ $('cdExcel').onclick = () => {
   if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
   const rows = cdFiltered(cdRows());
   if (!rows.length) { alert('내려받을 건이 없습니다.'); return; }
-  const a = [['결제일', '고객명', '연락처', '구분', '카드 매출(결제액)', '공급가액', '부가세', '카드사', '승인번호', '수수료', '수수료 구분', '실입금액', '입금 확인일', '상태']];
-  rows.forEach(r => a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.amt, r.supply, r.vat, r.co, r.no, r.fee, r.set ? '확정' : '예상(' + cdRate() + '%)', r.inAmt, r.inAt, r.inAt ? '입금 확인' : cdLate(r) ? '확인 필요' : '입금 대기']));
+  const a = [['결제일', '고객명', '연락처', '구분', '카드 매출(결제액)', '공급가액', '부가세', '카드사', '승인번호', '수수료', '수수료 구분', '실입금액', '입금 확인일', '상태', '매출전표']];
+  rows.forEach(r => a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.amt, r.supply, r.vat, r.co, r.no, r.fee, r.set ? '확정' : '예상(' + cdRate() + '%)', r.inAmt, r.inAt, r.inAt ? '입금 확인' : cdLate(r) ? '확인 필요' : '입금 대기', r.s[r.k + 'CardImg'] || '']));
   a.push([]); a.push(['합계', '', '', '', rows.reduce((x, r) => x + r.amt, 0), rows.reduce((x, r) => x + r.supply, 0), rows.reduce((x, r) => x + r.vat, 0), '', '', rows.reduce((x, r) => x + r.fee, 0), '', rows.reduce((x, r) => x + r.inAmt, 0)]);
   const ws = XLSX.utils.aoa_to_sheet(a);
-  ws['!cols'] = [12, 14, 15, 8, 14, 12, 11, 10, 14, 11, 12, 13, 12, 10].map(w => ({ wch: w }));
+  ws['!cols'] = [12, 14, 15, 8, 14, 12, 11, 10, 14, 11, 12, 13, 12, 10, 40].map(w => ({ wch: w }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '카드정산');
   XLSX.writeFile(wb, `카드정산_${todayStr()}.xlsx`);
 };
