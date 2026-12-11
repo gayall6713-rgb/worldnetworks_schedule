@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1202-등록증인식</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1211-카드정산</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1202-등록증인식</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1211-카드정산</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -807,6 +807,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="button" class="tab-btn admin-only" data-tab="people" onclick="switchTab('people')">👥 직원·협력업체</button>
     <button type="button" class="tab-btn admin-only" data-tab="receipt" onclick="switchTab('receipt')">🧾 현금영수증</button>
     <button type="button" class="tab-btn admin-only" data-tab="taxinv" onclick="switchTab('taxinv')">📑 세금계산서</button>
+    <button type="button" class="tab-btn admin-only" data-tab="card" onclick="switchTab('card')">💳 카드정산</button>
   </div>
 
   <div id="tab-calendar" class="tab-content active">
@@ -971,6 +972,34 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
       • 기한을 넘겨도 <b>확정신고 기한(1~6월분 7/25, 7~12월분 다음 해 1/25)</b> 안에 발급하면 가산세가 공급가액의 2% → 1%로 줄어요.<br>
       • 🏢 버튼으로 <b>사업자등록번호·상호·대표자·주소·업태·종목·이메일</b>과 사업자등록증 사진을 넣어 두면, 같은 사업자번호의 다른 일정에도 한 번에 반영되고 다음 일정에서 불러올 수 있어요.<br>
       • 홈택스에서 발급한 뒤 [발급 완료]를 누르세요. 발급이 필요 없는 건은 [제외]를 누르세요.
+    </div>
+  </div>
+
+  <div id="tab-card" class="tab-content admin-only">
+    <div class="list-head" style="margin-top:6px;">
+      <h3>💳 카드 결제 정산 <span id="cdCount" style="font-size:.9rem;color:#666;"></span></h3>
+      <div class="list-tools">
+        <button type="button" class="btn btn-sm btn-excel" id="cdExcel" style="margin-top:0;">📥 카드 정산 엑셀</button>
+      </div>
+    </div>
+    <div id="cdBanner" class="rc-banner"></div>
+    <div class="rc-days">⚙️ 기본 수수료율:
+      <input type="number" id="cdRate" step="0.01" min="0" max="10" style="width:80px;padding:4px;"> %
+      <span class="hint" style="margin:0;">실제 입금액을 적기 전까지 예상 수수료를 이 비율로 계산합니다. (이 기기에만 저장)</span>
+    </div>
+    <div class="filter-bar">
+      <select id="cdView"><option value="todo">⏳ 입금 대기</option><option value="done">✅ 입금 확인</option><option value="all">전체</option></select>
+      <input type="month" id="cdMonth" title="결제 월 (비우면 전체)">
+      <input type="text" id="cdQ" placeholder="🔍 고객명·카드사·승인번호 검색" style="flex:1;min-width:140px;padding:8px;border:1px solid #ddd;border-radius:6px;">
+    </div>
+    <datalist id="cdCoList"><option value="신한"><option value="삼성"><option value="현대"><option value="KB국민"><option value="롯데"><option value="하나"><option value="우리"><option value="BC"><option value="NH농협"></datalist>
+    <div class="table-responsive"><table class="rc-tbl"><thead><tr><th>결제일</th><th>고객명</th><th>구분</th><th>카드 매출<br>(결제액)</th><th>카드사</th><th>승인번호</th><th>수수료</th><th>실입금액</th><th>입금일</th><th>처리</th></tr></thead><tbody id="cdBody"></tbody></table></div>
+    <div class="hint" style="margin-top:10px;line-height:1.6;">
+      • 일정의 계약금·중도금·잔금을 결제수단 <b>‘카드’</b>로 ‘입금 완료’ 체크하면 여기에 자동으로 올라옵니다. (입금 완료 날짜 = 카드 결제일)<br>
+      • <b>매출은 카드 결제액 전체</b>입니다. 통장에는 수수료를 뺀 금액이 들어오고, <b>빠진 수수료는 비용(지급수수료)</b>으로 처리합니다.<br>
+      • 카드사 입금이 확인되면 실입금액을 적고 [✅ 입금 확인]을 누르세요. 실입금액을 적으면 수수료가 자동으로 계산됩니다.<br>
+      • 증빙: 매출은 <b>카드 매출전표</b>, 수수료는 <b>카드사(VAN사) 가맹점 정산내역</b>을 매달 내려받아 보관하세요. 카드 결제 건은 <b>세금계산서·현금영수증을 따로 발행하지 않습니다</b> (이중 발행 주의).<br>
+      • 결제일로부터 <b>7일이 지나도 입금 확인이 안 된 건</b>은 빨간색으로 표시됩니다. 카드사 정산내역을 확인해 주세요.
     </div>
   </div>
 
@@ -1521,7 +1550,7 @@ function normVisit(v) {
   return local.endsWith('T00:00') ? local.slice(0, 10) : local;
 }
 /* 구글 시트가 날짜 칸을 '2026-11-15T15:00:00.000Z'(세계 표준시) 모양으로 돌려줄 때가 있어 한국 날짜 'YYYY-MM-DD'로 바꿈 */
-const DAY_KEY = k => k === 'installDate' || k === 'receiptDate' || /(PaidAt|RcAt)$/.test(k);
+const DAY_KEY = k => k === 'installDate' || k === 'receiptDate' || /(PaidAt|RcAt|CardInAt)$/.test(k);
 function normDay(v) {
   if (v === null || v === undefined || v === '') return '';
   const t = String(v).trim();
@@ -2521,6 +2550,7 @@ function switchTab(tabId) {
   if (tabId === 'calendar') renderCalendar();
   if (tabId === 'receipt') renderRc();
   if (tabId === 'taxinv') renderTi();
+  if (tabId === 'card') renderCd();
 }
 
 /* ===== 달력: 고객별 최종 일정만 표시 =====
@@ -4409,6 +4439,100 @@ $('tiExcel').onclick = () => {
   XLSX.writeFile(wb, `세금계산서_발급목록_${todayStr()}.xlsx`);
 };
 
+/* ===== 💳 카드 정산 =====
+   카드로 받은 계약금·중도금·잔금. 매출 = 결제액 전체, 카드사 입금 = 결제액 - 수수료(비용).
+   저장 필드: {k}CardCo 카드사, {k}CardNo 승인번호, {k}CardFee 수수료, {k}CardIn 실입금액, {k}CardInAt 입금 확인일 */
+const CD_RATE_KEY = 'cardFeeRate';
+function cdRate() { try { const v = parseFloat(localStorage.getItem(CD_RATE_KEY)); return isNaN(v) ? 2 : v; } catch (e) { return 2; } }
+const cdHas = v => v !== undefined && v !== null && String(v) !== '';
+function cdRows() {
+  const out = [], rate = cdRate();
+  schedules.forEach(s => PAY_PARTS.forEach(k => {
+    if (!s[k + 'Paid'] || (s[k + 'Method'] || '') !== '카드' || !toNum(s[k])) return;
+    const amt = toNum(s[k]), set = cdHas(s[k + 'CardFee']);
+    const fee = set ? toNum(s[k + 'CardFee']) : Math.round(amt * rate / 100);
+    const v = vatOf(s), supply = v.vat ? Math.round(amt / 1.1) : amt;
+    out.push({ s, k, paidAt: s[k + 'PaidAt'] || '', amt, fee, set, inAmt: amt - fee, inAt: s[k + 'CardInAt'] || '', co: s[k + 'CardCo'] || '', no: s[k + 'CardNo'] || '', supply, vat: amt - supply });
+  }));
+  return out.sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''));
+}
+const cdLate = r => !r.inAt && r.paidAt && rcDiff(todayStr(), r.paidAt) > 7;
+function cdFiltered(all) {
+  const v = $('cdView').value, mo = $('cdMonth').value, q = ($('cdQ').value || '').trim().toLowerCase();
+  return all.filter(r => (v === 'all' || (v === 'todo' && !r.inAt) || (v === 'done' && r.inAt))
+    && (!mo || (r.paidAt || '').slice(0, 7) === mo)
+    && (!q || [r.s.customer, r.s.phone, r.co, r.no].join(' ').toLowerCase().includes(q)));
+}
+function renderCd() {
+  if (!$('cdBody')) return;
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#cdBody')) return;   // 입력 중에는 다시 그리지 않음
+  const all = cdRows(), cur = todayStr().slice(0, 7);
+  const late = all.filter(cdLate), wait = all.filter(r => !r.inAt);
+  const tb = document.querySelector('.tab-btn[data-tab="card"]');
+  if (tb) tb.innerHTML = '💳 카드정산' + (wait.length ? ` <span class="rc-badge${late.length ? ' hot' : ''}">${wait.length}</span>` : '');
+  const sum = (a, f) => tiWon(a.reduce((x, r) => x + r[f], 0)) + '원';
+  const mon = all.filter(r => (r.paidAt || '').slice(0, 7) === cur);
+  const msg = [`이번 달(${+cur.slice(5)}월) 카드 매출 <b>${mon.length}건 ${sum(mon, 'amt')}</b> · 수수료 ${sum(mon, 'fee')} · 실입금 ${sum(mon, 'inAmt')}`];
+  if (wait.length) msg.push(`<b class="rc-warn">⏳ 카드사 입금 대기 ${wait.length}건</b> (받을 금액 약 ${sum(wait, 'inAmt')})`);
+  if (late.length) msg.push(`<b class="rc-over">⛔ 결제 후 7일이 지나도 입금 확인이 안 된 ${late.length}건</b> — 카드사 정산내역을 확인하세요.`);
+  $('cdBanner').innerHTML = msg.join('<br>');
+  $('cdBanner').className = 'rc-banner' + (late.length ? ' hot' : '');
+  if ($('cdRate') && document.activeElement !== $('cdRate')) $('cdRate').value = cdRate();
+  const rows = cdFiltered(all);
+  $('cdCount').textContent = `(${rows.length}건)`;
+  const body = $('cdBody'); body.innerHTML = '';
+  if (!rows.length) body.innerHTML = '<tr><td colspan="10" class="empty">해당하는 건이 없습니다.</td></tr>';
+  rows.forEach(r => {
+    const tr = document.createElement('tr'), s = r.s, k = r.k;
+    if (cdLate(r)) tr.style.background = '#fff5f5';
+    const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
+    const inp = (val, ph, w, fn, list) => { const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.style.cssText = `width:${w}px;padding:4px;font-size:.8rem;`; if (list) i.setAttribute('list', list); i.onchange = () => { fn(i.value.trim()); i.blur(); save(); }; return i; };
+    td(r.paidAt ? rcDayLbl(r.paidAt) : '<span class="rc-warn">날짜 없음</span>', 'white-space:nowrap;');
+    td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
+    td(PAY_LABEL[k], 'white-space:nowrap;');
+    td(`<b>${tiWon(r.amt)}</b>${r.vat ? `<div class="hint" style="margin:0;">공급가 ${tiWon(r.supply)} + 부가세 ${tiWon(r.vat)}</div>` : ''}`, 'text-align:right;white-space:nowrap;');
+    td(inp(r.co, '카드사', 80, v => { s[k + 'CardCo'] = v; }, 'cdCoList'));
+    td(inp(r.no, '승인번호', 100, v => { s[k + 'CardNo'] = v; }));
+    const fe = inp(r.set ? tiWon(r.fee) : '', '예상 ' + tiWon(r.fee), 90, v => { s[k + 'CardFee'] = v === '' ? '' : String(toNum(v)); });
+    fe.title = r.set ? '수수료 (입력값)' : `예상 수수료 (기본 ${cdRate()}%)`;
+    td(fe);
+    const ia = inp(r.set ? tiWon(r.inAmt) : '', '예상 ' + tiWon(r.inAmt), 100, v => { s[k + 'CardFee'] = v === '' ? '' : String(Math.max(r.amt - toNum(v), 0)); });
+    ia.title = '통장에 실제로 들어온 금액을 적으면 수수료가 자동으로 계산됩니다';
+    td(ia);
+    if (r.inAt) {
+      const d = document.createElement('input'); d.type = 'date'; d.value = r.inAt; d.title = '입금 확인일'; d.style.cssText = 'width:122px;padding:2px;font-size:.72rem;';
+      d.onchange = () => { s[k + 'CardInAt'] = d.value; d.blur(); save(); };
+      td(d);
+    } else td(cdLate(r) ? `<span class="rc-over">${rcDiff(todayStr(), r.paidAt)}일 지남</span>` : '<span class="rc-warn">대기</span>', 'white-space:nowrap;');
+    const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+    const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
+    if (!r.inAt) mk('✅ 입금 확인', 'btn-submit', () => {
+      if (!r.set && !confirm(`실입금액을 아직 적지 않았습니다.\n예상 수수료 ${tiWon(r.fee)}원 (${cdRate()}%)으로 입금 확인할까요?\n(실제 금액이 다르면 나중에 고칠 수 있어요)`)) return;
+      if (!r.set) s[k + 'CardFee'] = String(r.fee);
+      s[k + 'CardInAt'] = todayStr(); save();
+    });
+    else mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('입금 대기로 되돌릴까요?')) { s[k + 'CardInAt'] = ''; save(); } });
+    td(act);
+    body.appendChild(tr);
+  });
+}
+$('cdView').onchange = renderCd;
+$('cdMonth').onchange = renderCd;
+$('cdQ').oninput = renderCd;
+$('cdRate').onchange = () => { const v = parseFloat($('cdRate').value); if (isNaN(v) || v < 0 || v > 10) { alert('수수료율은 0~10% 사이로 적어 주세요.'); $('cdRate').value = cdRate(); return; } try { localStorage.setItem(CD_RATE_KEY, String(v)); } catch (e) {} $('cdRate').blur(); renderCd(); };
+$('cdExcel').onclick = () => {
+  if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  const rows = cdFiltered(cdRows());
+  if (!rows.length) { alert('내려받을 건이 없습니다.'); return; }
+  const a = [['결제일', '고객명', '연락처', '구분', '카드 매출(결제액)', '공급가액', '부가세', '카드사', '승인번호', '수수료', '수수료 구분', '실입금액', '입금 확인일', '상태']];
+  rows.forEach(r => a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.amt, r.supply, r.vat, r.co, r.no, r.fee, r.set ? '확정' : '예상(' + cdRate() + '%)', r.inAmt, r.inAt, r.inAt ? '입금 확인' : cdLate(r) ? '확인 필요' : '입금 대기']));
+  a.push([]); a.push(['합계', '', '', '', rows.reduce((x, r) => x + r.amt, 0), rows.reduce((x, r) => x + r.supply, 0), rows.reduce((x, r) => x + r.vat, 0), '', '', rows.reduce((x, r) => x + r.fee, 0), '', rows.reduce((x, r) => x + r.inAmt, 0)]);
+  const ws = XLSX.utils.aoa_to_sheet(a);
+  ws['!cols'] = [12, 14, 15, 8, 14, 12, 11, 10, 14, 11, 12, 13, 12, 10].map(w => ({ wch: w }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '카드정산');
+  XLSX.writeFile(wb, `카드정산_${todayStr()}.xlsx`);
+};
+
 function getForm() {
   const o = {};
   for (const k in FIELD_IDS) {
@@ -4722,6 +4846,7 @@ function render() {
   try { renderQuoteList(); } catch (e) {}
   try { renderRc(); } catch (e) {}
   try { renderTi(); } catch (e) {}
+  try { renderCd(); } catch (e) {}
   const rows = schedules.filter(s => matchRow(s));
   $('count').textContent = schedules.length ? (isFiltered() ? `(${rows.length}/${schedules.length}건)` : `(${schedules.length}건)`) : '';
   if (!rows.length) {
