@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-미발행보완</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-발급취소</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-미발행보완</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-발급취소</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -1021,7 +1021,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="table-responsive"><table class="rc-tbl"><thead><tr><th>받은 날</th><th>고객명</th><th>구분</th><th>받은 방법</th><th>금액</th><th>받은 사람</th><th>메모</th><th>회사 입금</th><th>처리</th></tr></thead><tbody id="nrBody"></tbody></table></div>
     <div class="hint" style="margin-top:10px;line-height:1.6;">
       • 일정의 증빙을 <b>‘🚫 증빙 미발행’</b>으로 고르고 계약금·중도금·잔금을 <b>현금·계좌입금</b>으로 ‘입금 완료’ 체크하면 여기에 올라옵니다. 카드 결제 건은 💳 카드정산에 그대로 남습니다.<br>
-      • 🧾 현금영수증 탭의 건도 [🚫 미발행으로]를 누르면 이쪽으로 옮겨집니다. 다시 발급하려면 여기서 [🧾 현금영수증으로]를 누르세요.<br>
+      • 🧾 현금영수증 탭의 건도 [🚫 미발행으로]를 누르면 이쪽으로 옮겨집니다. 이미 발급했다가 홈택스에서 취소한 건은 [🚫 발급 취소 → 미발행]을 누르면 취소 기록이 메모에 남은 채로 옮겨집니다. 다시 발급하려면 여기서 [🧾 현금영수증으로]를 누르세요.<br>
       • 현금을 <b>누가 받았는지</b> 적어 두고, 회사 통장·금고에 넣은 뒤 [✅ 회사 입금 확인]을 누르세요. 받은 지 3일이 지나도 회사 입금이 안 된 건은 빨간색으로 표시됩니다.<br>
       • ⚠️ 창호·인테리어 공사업은 <b>현금영수증 의무발행업종</b>입니다. 거래 전체 금액이 <b>10만원 이상</b>이면 손님이 원하지 않아도 발급해야 하고(번호를 모르면 5일 안에 국세청 지정번호 010-000-1234로 자진발급), 안 하면 <b>미발급 금액의 20% 가산세</b>가 붙습니다. 10일 안에 자진 발급하면 가산세가 절반으로 줄어요.<br>
       • 증빙을 발행하지 않아도 <b>매출은 장부에 그대로 잡고 신고</b>해야 합니다. 이 목록을 엑셀로 내려받아 세무 담당자와 맞춰 보세요.
@@ -3756,9 +3756,18 @@ function renderRc() {
     td(no);
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
     const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
-    if (r.st !== '발급') mk('🚫 미발행으로', 'btn-clear', () => {
+    mk(r.st === '발급' ? '🚫 발급 취소 → 미발행' : '🚫 미발행으로', 'btn-clear', () => {
       if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; }
       const big = !r.small;
+      if (r.st === '발급') {   // 발급했다가 홈택스에서 취소한 건: 취소 기록을 남기고 미발행으로
+        const no0 = r.s[r.k + 'RcNo'] || '';
+        const memo = prompt(`${r.s.customer || '이 고객'}님 ${PAY_LABEL[r.k]} 현금영수증을 홈택스에서 '발급 취소'한 뒤에 누르세요.\n취소 내용을 적어 주세요 (예: 12/15 손님 요청으로 취소)` + (big ? `\n\n⚠️ 10만원 이상 거래라 의무발행 대상입니다. 취소하면 미발급으로 보아 20% 가산세가 붙을 수 있어요.` : ''), `현금영수증 발급 후 취소${no0 ? ' (승인번호 ' + no0 + ')' : ''}`);
+        if (memo === null) return;
+        const S = schedules.find(x => x.id === r.s.id) || r.s;
+        PAY_PARTS.forEach(k => { if (S[k + 'Rc'] === '발급') { S[k + 'NrMemo'] = [S[k + 'NrMemo'], k === r.k ? memo.trim() : '현금영수증 발급 후 취소' + (S[k + 'RcNo'] ? ' (승인번호 ' + S[k + 'RcNo'] + ')' : '')].filter(Boolean).join(' / '); S[k + 'RcCancel'] = todayStr(); } });
+        S.receiptType = '미발행'; S.receiptIssued = false; S.receiptDate = ''; rcReset(S); save();
+        return;
+      }
       if (!confirm(`${r.s.customer || '이 고객'}님 일정의 현금·계좌 입금을 '증빙 미발행'으로 옮길까요?\n🚫 증빙 미발행 탭에서 관리됩니다.` + (big ? `\n\n⚠️ 거래 금액이 10만원 이상이라 현금영수증 의무발행 대상입니다.\n발급하지 않으면 미발급 금액의 20% 가산세가 붙을 수 있어요.` : ''))) return;
       const S = schedules.find(x => x.id === r.s.id) || r.s; S.receiptType = '미발행'; S.receiptIssued = false; S.receiptDate = ''; save();
     });
@@ -4656,7 +4665,7 @@ function renderNr() {
     const inp = (val, ph, w, fn) => { const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.style.cssText = `width:${w}px;padding:4px;font-size:.8rem;`; i.onchange = () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); i.value = val; return; } fn(i.value.trim()); i.blur(); save(); }; return i; };
     td(r.paidAt ? rcDayLbl(r.paidAt) : '<span class="rc-warn">날짜 없음</span>', 'white-space:nowrap;');
     td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
-    td(PAY_LABEL[k], 'white-space:nowrap;');
+    td(PAY_LABEL[k] + (s[k + 'RcCancel'] ? `<div class="hint rc-warn" style="margin:0;">영수증 취소 ${rcDayLbl(s[k + 'RcCancel'])}</div>` : ''), 'white-space:nowrap;');
     td(r.m ? (r.m === '현금' ? '💵 현금' : '🏦 계좌입금') : '<span class="rc-warn">미입력</span>', 'white-space:nowrap;');
     if (r.noAmt) td('<b class="rc-over">금액 미입력</b><div class="hint" style="margin:0;">일정에서 금액을 적어 주세요</div>', 'text-align:right;white-space:nowrap;');
     else td(`<b>${tiWon(r.amt)}</b>${r.big ? '<div class="hint rc-warn" style="margin:0;">⚠️ 의무발행 대상</div>' : ''}`, 'text-align:right;white-space:nowrap;');
