@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-증빙미발행</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-미발행보완</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-증빙미발행</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-미발행보완</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -4614,8 +4614,8 @@ function nrRows() {
     const totalDeal = Math.max(grandOf(s), PAY_PARTS.reduce((x, p) => x + toNum(s[p]), 0));
     PAY_PARTS.forEach(k => {
       if (!s[k + 'Paid'] || (s[k + 'Method'] || '') === '카드') return;
-      const amt = toNum(s[k]); if (!amt) return;
-      out.push({ s, k, amt, m: s[k + 'Method'] || '', paidAt: normDay(s[k + 'PaidAt']) || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: Math.max(totalDeal, amt) >= 100000 });
+      const amt = toNum(s[k]);   // 금액 없이 '입금'만 체크한 건도 빠뜨리지 않고 보여 줌 (금액 입력 안내)
+      out.push({ s, k, amt, noAmt: !amt, m: s[k + 'Method'] || '', paidAt: normDay(s[k + 'PaidAt']) || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: Math.max(totalDeal, amt) >= 100000 });
     });
   });
   return out.sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''));
@@ -4631,7 +4631,7 @@ function renderNr() {
   if (!$('nrBody')) return;
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#nrBody')) return;   // 입력 중에는 다시 그리지 않음
   const all = nrRows(), cur = todayStr().slice(0, 7);
-  const wait = all.filter(r => !r.inAt), late = all.filter(nrLate), big = all.filter(r => r.big);
+  const wait = all.filter(r => !r.inAt), late = all.filter(nrLate), big = all.filter(r => r.big && !r.noAmt);
   const tb = document.querySelector('.tab-btn[data-tab="noreceipt"]');
   if (tb) tb.innerHTML = '🚫 증빙 미발행' + (wait.length ? ` <span class="rc-badge${late.length ? ' hot' : ''}">${wait.length}</span>` : '');
   const sum = a => tiWon(a.reduce((x, r) => x + r.amt, 0)) + '원';
@@ -4639,9 +4639,11 @@ function renderNr() {
   const msg = [`이번 달(${+cur.slice(5)}월) 증빙 미발행 입금 <b>${mon.length}건 ${sum(mon)}</b> (현금 ${sum(mon.filter(r => r.m === '현금'))} · 계좌 ${sum(mon.filter(r => r.m === '계좌입금'))}) · 전체 ${all.length}건 ${sum(all)}`];
   if (wait.length) msg.push(`<b class="rc-warn">⏳ 회사 입금(인계) 대기 ${wait.length}건 ${sum(wait)}</b>`);
   if (late.length) msg.push(`<b class="rc-over">⛔ 받은 지 3일이 지나도 회사 입금 확인이 안 된 ${late.length}건</b> — 받은 사람에게 확인하세요.`);
+  const na = all.filter(r => r.noAmt);
+  if (na.length) msg.push(`<b class="rc-over">✏️ 입금 체크는 됐는데 금액이 비어 있는 ${na.length}건</b> — 일정 [수정]에서 그 회차 금액을 적어 주세요.`);
   if (big.length) msg.push(`<span class="rc-warn">⚠️ 10만원 이상 거래 ${big.length}건 ${sum(big)}은 현금영수증 의무발행 대상입니다. (미발급 시 20% 가산세)</span>`);
   $('nrBanner').innerHTML = msg.join('<br>');
-  $('nrBanner').className = 'rc-banner' + (late.length ? ' hot' : '');
+  $('nrBanner').className = 'rc-banner' + (late.length || na.length ? ' hot' : '');
   const rows = nrFiltered(all);
   $('nrCount').textContent = `(${rows.length}건 · ${sum(rows)})`;
   const body = $('nrBody'); body.innerHTML = '';
@@ -4656,7 +4658,8 @@ function renderNr() {
     td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
     td(PAY_LABEL[k], 'white-space:nowrap;');
     td(r.m ? (r.m === '현금' ? '💵 현금' : '🏦 계좌입금') : '<span class="rc-warn">미입력</span>', 'white-space:nowrap;');
-    td(`<b>${tiWon(r.amt)}</b>${r.big ? '<div class="hint rc-warn" style="margin:0;">⚠️ 의무발행 대상</div>' : ''}`, 'text-align:right;white-space:nowrap;');
+    if (r.noAmt) td('<b class="rc-over">금액 미입력</b><div class="hint" style="margin:0;">일정에서 금액을 적어 주세요</div>', 'text-align:right;white-space:nowrap;');
+    else td(`<b>${tiWon(r.amt)}</b>${r.big ? '<div class="hint rc-warn" style="margin:0;">⚠️ 의무발행 대상</div>' : ''}`, 'text-align:right;white-space:nowrap;');
     td(inp(r.by, '받은 사람', 80, v => { S()[k + 'NrBy'] = v; }));
     td(inp(r.memo, '메모', 130, v => { S()[k + 'NrMemo'] = v; }));
     if (r.inAt) {
