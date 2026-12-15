@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-발급취소</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-10만원미만</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-발급취소</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-10만원미만</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -1022,6 +1022,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="hint" style="margin-top:10px;line-height:1.6;">
       • 일정의 증빙을 <b>‘🚫 증빙 미발행’</b>으로 고르고 계약금·중도금·잔금을 <b>현금·계좌입금</b>으로 ‘입금 완료’ 체크하면 여기에 올라옵니다. 카드 결제 건은 💳 카드정산에 그대로 남습니다.<br>
       • 🧾 현금영수증 탭의 건도 [🚫 미발행으로]를 누르면 이쪽으로 옮겨집니다. 이미 발급했다가 홈택스에서 취소한 건은 [🚫 발급 취소 → 미발행]을 누르면 취소 기록이 메모에 남은 채로 옮겨집니다. 다시 발급하려면 여기서 [🧾 현금영수증으로]를 누르세요.<br>
+      • 증빙을 따로 고르지 않았어도 <b>10만원 미만</b>이라 현금영수증을 자동으로 발급하지 않는 현금·계좌 입금은 여기에 함께 나옵니다. 손님이 요청하면 [🙋 손님 요청 → 현금영수증]을 누르세요.<br>
       • 현금을 <b>누가 받았는지</b> 적어 두고, 회사 통장·금고에 넣은 뒤 [✅ 회사 입금 확인]을 누르세요. 받은 지 3일이 지나도 회사 입금이 안 된 건은 빨간색으로 표시됩니다.<br>
       • ⚠️ 창호·인테리어 공사업은 <b>현금영수증 의무발행업종</b>입니다. 거래 전체 금액이 <b>10만원 이상</b>이면 손님이 원하지 않아도 발급해야 하고(번호를 모르면 5일 안에 국세청 지정번호 010-000-1234로 자진발급), 안 하면 <b>미발급 금액의 20% 가산세</b>가 붙습니다. 10일 안에 자진 발급하면 가산세가 절반으로 줄어요.<br>
       • 증빙을 발행하지 않아도 <b>매출은 장부에 그대로 잡고 신고</b>해야 합니다. 이 목록을 엑셀로 내려받아 세무 담당자와 맞춰 보세요.
@@ -4624,9 +4625,12 @@ function nrRows() {
     PAY_PARTS.forEach(k => {
       if (!s[k + 'Paid'] || (s[k + 'Method'] || '') === '카드') return;
       const amt = toNum(s[k]);   // 금액 없이 '입금'만 체크한 건도 빠뜨리지 않고 보여 줌 (금액 입력 안내)
-      out.push({ s, k, amt, noAmt: !amt, m: s[k + 'Method'] || '', paidAt: normDay(s[k + 'PaidAt']) || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: Math.max(totalDeal, amt) >= 100000 });
+      out.push({ s, k, amt, noAmt: !amt, small: false, m: s[k + 'Method'] || '', paidAt: normDay(s[k + 'PaidAt']) || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: Math.max(totalDeal, amt) >= 100000 });
     });
   });
+  // 10만원 미만이라 현금영수증을 자동으로 발급하지 않는 현금·계좌 입금도 함께 관리 (손님이 요청하면 현금영수증 탭으로 돌아감)
+  rcRows().filter(r => r.auto).forEach(r => { const s = r.s, k = r.k;
+    out.push({ s, k, amt: r.amt, noAmt: false, small: true, m: r.m, paidAt: r.paidAt || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: false }); });
   return out.sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''));
 }
 const nrLate = r => !r.inAt && r.paidAt && rcDiff(todayStr(), r.paidAt) > 3;
@@ -4665,7 +4669,7 @@ function renderNr() {
     const inp = (val, ph, w, fn) => { const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.style.cssText = `width:${w}px;padding:4px;font-size:.8rem;`; i.onchange = () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); i.value = val; return; } fn(i.value.trim()); i.blur(); save(); }; return i; };
     td(r.paidAt ? rcDayLbl(r.paidAt) : '<span class="rc-warn">날짜 없음</span>', 'white-space:nowrap;');
     td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
-    td(PAY_LABEL[k] + (s[k + 'RcCancel'] ? `<div class="hint rc-warn" style="margin:0;">영수증 취소 ${rcDayLbl(s[k + 'RcCancel'])}</div>` : ''), 'white-space:nowrap;');
+    td(PAY_LABEL[k] + (r.small ? '<div class="hint" style="margin:0;">10만원 미만</div>' : '') + (s[k + 'RcCancel'] ? `<div class="hint rc-warn" style="margin:0;">영수증 취소 ${rcDayLbl(s[k + 'RcCancel'])}</div>` : ''), 'white-space:nowrap;');
     td(r.m ? (r.m === '현금' ? '💵 현금' : '🏦 계좌입금') : '<span class="rc-warn">미입력</span>', 'white-space:nowrap;');
     if (r.noAmt) td('<b class="rc-over">금액 미입력</b><div class="hint" style="margin:0;">일정에서 금액을 적어 주세요</div>', 'text-align:right;white-space:nowrap;');
     else td(`<b>${tiWon(r.amt)}</b>${r.big ? '<div class="hint rc-warn" style="margin:0;">⚠️ 의무발행 대상</div>' : ''}`, 'text-align:right;white-space:nowrap;');
@@ -4683,7 +4687,11 @@ function renderNr() {
       S()[k + 'NrAt'] = todayStr(); save();
     });
     else mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('회사 입금 대기로 되돌릴까요?')) { S()[k + 'NrAt'] = ''; save(); } });
-    mk('🧾 현금영수증으로', 'btn-clear', () => {
+    if (r.small) mk('🙋 손님 요청 → 현금영수증', 'btn-clear', () => {
+      if (!confirm(`손님이 현금영수증을 요청했나요?\n🧾 현금영수증 탭에 발급 대기로 올라갑니다.`)) return;
+      const x = S(); rcFix(x); x[k + 'RcReq'] = true; save();
+    });
+    else mk('🧾 현금영수증으로', 'btn-clear', () => {
       if (!confirm(`${s.customer || '이 고객'}님 일정의 증빙을 '현금영수증'으로 바꿀까요?\n🧾 현금영수증 탭에 발급 대기로 올라갑니다. (받은 사람·메모는 남아 있어요)`)) return;
       const x = S(); x.receiptType = '현금영수증'; x.receiptIssued = false; x.receiptDate = ''; rcReset(x); save();
     });
@@ -4700,7 +4708,7 @@ $('nrExcel').onclick = () => {
   const rows = nrFiltered(nrRows());
   if (!rows.length) { alert('내려받을 건이 없습니다.'); return; }
   const a = [['받은 날', '고객명', '연락처', '구분', '받은 방법', '금액', '공급가액', '부가세', '받은 사람', '회사 입금 확인일', '상태', '의무발행 대상(10만원 이상)', '메모']];
-  rows.forEach(r => { const vt = r.s.vatType === '없음' ? 0 : r.amt - Math.round(r.amt / 1.1); a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.m, r.amt, r.amt - vt, vt, r.by, r.inAt, r.inAt ? '회사 입금 완료' : nrLate(r) ? '확인 필요' : '입금 대기', r.big ? '예' : '', r.memo]); });
+  rows.forEach(r => { const vt = r.s.vatType === '없음' ? 0 : r.amt - Math.round(r.amt / 1.1); a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.m, r.amt, r.amt - vt, vt, r.by, r.inAt, r.inAt ? '회사 입금 완료' : nrLate(r) ? '확인 필요' : '입금 대기', r.big ? '예' : r.small ? '10만원 미만' : '', r.memo]); });
   a.push([]); a.push(['합계', '', '', '', '', rows.reduce((x, r) => x + r.amt, 0)]);
   const ws = XLSX.utils.aoa_to_sheet(a);
   ws['!cols'] = [12, 14, 15, 8, 10, 13, 12, 11, 10, 14, 13, 14, 30].map(w => ({ wch: w }));
