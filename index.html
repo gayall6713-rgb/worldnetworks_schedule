@@ -475,8 +475,8 @@ button,input,select,textarea{font-family:inherit}
 .container>h2{margin:-20px -20px 14px;padding:16px 20px 14px;background:var(--navy);color:#fff;text-align:left;font-size:1.25rem;font-weight:700;border-radius:8px 8px 0 0;letter-spacing:-.02em}
 .container>h2 small{display:block;font-size:.72rem;font-weight:500;opacity:.75;margin-bottom:2px;letter-spacing:0}
 /* 위쪽 탭: 눈에 잘 띄는 버튼형 (선택된 탭은 남색) */
-.tab-menu{background:#EAE5E0!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)!important;border:1px solid var(--line);border-radius:10px;padding:6px!important;gap:6px!important;margin-bottom:18px}
-.tab-btn{background:#fff!important;border:1px solid var(--line-2)!important;border-radius:7px!important;box-shadow:0 2px 0 var(--line-2)!important;color:#1C1B1A!important;font-size:1.02rem!important;font-weight:700;padding:13px 8px 11px!important;top:0!important;white-space:nowrap;position:relative}
+.tab-menu{background:#EAE5E0!important;box-shadow:inset 0 1px 2px rgba(0,0,0,.06)!important;border:1px solid var(--line);border-radius:10px;padding:6px!important;gap:6px!important;margin-bottom:18px;flex-wrap:wrap}
+.tab-btn{background:#fff!important;border:1px solid var(--line-2)!important;border-radius:7px!important;box-shadow:0 2px 0 var(--line-2)!important;color:#1C1B1A!important;font-size:.95rem!important;font-weight:700;padding:13px 4px 11px!important;top:0!important;white-space:nowrap;position:relative}
 .tab-btn:hover{border-color:#AFC3DA!important;color:var(--navy)!important;filter:none}
 .tab-btn:active{top:2px!important;box-shadow:0 0 0 var(--line-2)!important}
 .tab-btn.active{background:var(--navy)!important;border-color:var(--navy)!important;color:#fff!important;box-shadow:0 3px 0 var(--navy-edge),0 4px 10px rgba(0,44,95,.25)!important}
@@ -591,7 +591,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="submit" class="btn btn-submit" id="loginBtn">로그인</button>
     <button type="button" class="btn btn-reset" id="loginOther" style="width:100%;margin-top:12px;font-size:.9rem;padding:10px;">👥 다른 사람으로 로그인</button>
     <div id="loginMsg"></div>
-    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1211-카드전표</div>
+    <div style="text-align:center;font-size:.7rem;color:#adb5bd;margin-top:10px;">앱 버전 1215-증빙미발행</div>
   </form>
 </div>
 <div id="rcImpModal" class="modal" style="z-index:73;">
@@ -787,7 +787,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="btn-row"><button type="submit" class="btn btn-submit">변경</button><button type="button" class="btn btn-reset" onclick="$('pwModal').classList.remove('show')">닫기</button></div>
   </form>
 </div>
-<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1211-카드전표</div>
+<div id="appVer" style="position:fixed;left:6px;bottom:4px;font-size:.65rem;color:#adb5bd;z-index:1;pointer-events:none;">앱 버전 1215-증빙미발행</div>
 <div id="syncStatus">🔄 연동 중...</div>
 <div class="container">
   <h2><small>㈜월드네트웍스</small>현장 방문 및 스케줄 관리</h2>
@@ -808,6 +808,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <button type="button" class="tab-btn admin-only" data-tab="receipt" onclick="switchTab('receipt')">🧾 현금영수증</button>
     <button type="button" class="tab-btn admin-only" data-tab="taxinv" onclick="switchTab('taxinv')">📑 세금계산서</button>
     <button type="button" class="tab-btn admin-only" data-tab="card" onclick="switchTab('card')">💳 카드정산</button>
+    <button type="button" class="tab-btn admin-only" data-tab="noreceipt" onclick="switchTab('noreceipt')">🚫 증빙 미발행</button>
   </div>
 
   <div id="tab-calendar" class="tab-content active">
@@ -1004,6 +1005,29 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     </div>
   </div>
 
+  <div id="tab-noreceipt" class="tab-content admin-only">
+    <div class="list-head" style="margin-top:6px;">
+      <h3>🚫 증빙 미발행 입금 <span id="nrCount" style="font-size:.9rem;color:#666;"></span></h3>
+      <div class="list-tools">
+        <button type="button" class="btn btn-sm btn-excel" id="nrExcel" style="margin-top:0;">📥 미발행 입금 엑셀</button>
+      </div>
+    </div>
+    <div id="nrBanner" class="rc-banner"></div>
+    <div class="filter-bar">
+      <select id="nrView"><option value="todo">⏳ 회사 입금 대기</option><option value="done">✅ 회사 입금 완료</option><option value="all">전체</option></select>
+      <input type="month" id="nrMonth" title="받은 월 (비우면 전체)">
+      <input type="text" id="nrQ" placeholder="🔍 고객명·연락처·받은 사람·메모 검색" style="flex:1;min-width:140px;padding:8px;border:1px solid #ddd;border-radius:6px;">
+    </div>
+    <div class="table-responsive"><table class="rc-tbl"><thead><tr><th>받은 날</th><th>고객명</th><th>구분</th><th>받은 방법</th><th>금액</th><th>받은 사람</th><th>메모</th><th>회사 입금</th><th>처리</th></tr></thead><tbody id="nrBody"></tbody></table></div>
+    <div class="hint" style="margin-top:10px;line-height:1.6;">
+      • 일정의 증빙을 <b>‘🚫 증빙 미발행’</b>으로 고르고 계약금·중도금·잔금을 <b>현금·계좌입금</b>으로 ‘입금 완료’ 체크하면 여기에 올라옵니다. 카드 결제 건은 💳 카드정산에 그대로 남습니다.<br>
+      • 🧾 현금영수증 탭의 건도 [🚫 미발행으로]를 누르면 이쪽으로 옮겨집니다. 다시 발급하려면 여기서 [🧾 현금영수증으로]를 누르세요.<br>
+      • 현금을 <b>누가 받았는지</b> 적어 두고, 회사 통장·금고에 넣은 뒤 [✅ 회사 입금 확인]을 누르세요. 받은 지 3일이 지나도 회사 입금이 안 된 건은 빨간색으로 표시됩니다.<br>
+      • ⚠️ 창호·인테리어 공사업은 <b>현금영수증 의무발행업종</b>입니다. 거래 전체 금액이 <b>10만원 이상</b>이면 손님이 원하지 않아도 발급해야 하고(번호를 모르면 5일 안에 국세청 지정번호 010-000-1234로 자진발급), 안 하면 <b>미발급 금액의 20% 가산세</b>가 붙습니다. 10일 안에 자진 발급하면 가산세가 절반으로 줄어요.<br>
+      • 증빙을 발행하지 않아도 <b>매출은 장부에 그대로 잡고 신고</b>해야 합니다. 이 목록을 엑셀로 내려받아 세무 담당자와 맞춰 보세요.
+    </div>
+  </div>
+
   <div id="tab-manage" class="tab-content">
     <div id="viewNotice">👀 <b>보기 권한</b>입니다. 일정을 보고, <b>방문 후 기록·현장 사진</b>만 남길 수 있습니다. 일정의 [수정]을 눌러 기록을 남겨 주세요.</div>
     <div class="upload-box">
@@ -1058,7 +1082,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
 <div class="pay-detail"><input type="date" id="balanceDate" title="입금 날짜"><select id="balanceMethod" title="결제수단"><option value="">결제수단</option><option value="현금">현금</option><option value="카드">카드</option><option value="계좌입금">계좌입금</option></select></div></div>
             <div class="form-group full" style="border-top:1px dashed #bfdbfe;padding-top:10px;margin-bottom:0;"><label>🧾 증빙 발급 (현금영수증 · 지출증빙 · 세금계산서)</label>
               <div class="pay-detail" style="margin-top:0;">
-                <select id="receiptType" title="증빙 종류"><option value="">발급 안 함 / 미정</option><option value="현금영수증">현금영수증 (소득공제용 · 개인)</option><option value="지출증빙">현금영수증 (지출증빙용 · 사업자)</option><option value="세금계산서">세금계산서</option></select>
+                <select id="receiptType" title="증빙 종류"><option value="">발급 안 함 / 미정</option><option value="현금영수증">현금영수증 (소득공제용 · 개인)</option><option value="지출증빙">현금영수증 (지출증빙용 · 사업자)</option><option value="세금계산서">세금계산서</option><option value="미발행">🚫 증빙 미발행 (무자료 현금·계좌)</option></select>
                 <input type="date" id="receiptDate" title="발급 날짜">
               </div>
               <div id="rcIdBox" style="margin-top:6px;display:none;"><div style="font-size:.8rem;font-weight:bold;margin-bottom:3px;">📞 발급 번호</div><input type="text" id="rcId" placeholder="발급 번호 — 고객 연락처와 다를 때만 입력"><div id="rcIdHint" class="hint" style="margin-top:3px;"></div></div>
@@ -2552,6 +2576,7 @@ function switchTab(tabId) {
   if (tabId === 'receipt') renderRc();
   if (tabId === 'taxinv') renderTi();
   if (tabId === 'card') renderCd();
+  if (tabId === 'noreceipt') renderNr();
 }
 
 /* ===== 달력: 고객별 최종 일정만 표시 =====
@@ -3434,8 +3459,9 @@ PAY_PARTS.forEach(k => {
   $(k + 'Date').addEventListener('change', () => { if ($(k + 'Date').value) $(k + 'Paid').checked = true; });
 });
 const PAY_METHODS = ['현금', '카드', '계좌입금'];
-const RECEIPT_TYPES = ['현금영수증', '지출증빙', '세금계산서'];
-const RECEIPT_LABEL = { '현금영수증': '현금영수증(소득공제)', '지출증빙': '현금영수증(지출증빙)', '세금계산서': '세금계산서' };
+const RECEIPT_TYPES = ['현금영수증', '지출증빙', '세금계산서', '미발행'];
+const RECEIPT_LABEL = { '현금영수증': '현금영수증(소득공제)', '지출증빙': '현금영수증(지출증빙)', '세금계산서': '세금계산서', '미발행': '증빙 미발행(무자료)' };
+const isNoRc = t => t === '미발행';
 const isCashRc = t => t === '현금영수증' || t === '지출증빙';
 const rcTypeLbl = t => RECEIPT_LABEL[t] || t || '';
 /* 발급 번호: 따로 적은 번호가 있으면 그 번호, 없으면 고객 연락처 */
@@ -3458,6 +3484,7 @@ $('receiptDate').addEventListener('change', () => { if ($('receiptDate').value) 
 /* 증빙 글자: '세금계산서 ✅ 발급 (2026-11-23)' */
 function receiptText(s) {
   if (!s.receiptType) return '';
+  if (isNoRc(s.receiptType)) return '🚫 증빙 미발행 (무자료)';
   return `${rcTypeLbl(s.receiptType)}${isCashRc(s.receiptType) && (s.rcId || '').trim() ? ' [' + s.rcId.trim() + ']' : ''} ${s.receiptIssued ? '✅ 발급' + (s.receiptDate ? ' (' + s.receiptDate + ')' : '') : '⬜ 미발급'}`;
 }
 $('stage').addEventListener('change', togglePay);
@@ -3533,7 +3560,7 @@ function payCell(item) {
       idIn.onchange = () => { item.rcId = idIn.value.trim(); save(); };
       row.appendChild(idIn);
     }
-    if (item.receiptType) {
+    if (item.receiptType && !isNoRc(item.receiptType)) {
       const lb = document.createElement('label');
       lb.style.cssText = 'display:flex;align-items:center;gap:4px;font-weight:normal;font-size:.78rem;cursor:pointer;margin-top:3px;';
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = !!item.receiptIssued;
@@ -3597,7 +3624,7 @@ function rcReset(s) {
 function rcRows() {
   const out = [];
   schedules.forEach(s => {
-    if (s.receiptType === '세금계산서') return;
+    if (s.receiptType === '세금계산서' || isNoRc(s.receiptType)) return;
     if (!s.receiptType) rcReset(s);   // 예전에 지운 건도 발급 대기로
     PAY_PARTS.forEach(k => {
       if (!s[k + 'Paid']) return;
@@ -3729,6 +3756,12 @@ function renderRc() {
     td(no);
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
     const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
+    if (r.st !== '발급') mk('🚫 미발행으로', 'btn-clear', () => {
+      if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; }
+      const big = !r.small;
+      if (!confirm(`${r.s.customer || '이 고객'}님 일정의 현금·계좌 입금을 '증빙 미발행'으로 옮길까요?\n🚫 증빙 미발행 탭에서 관리됩니다.` + (big ? `\n\n⚠️ 거래 금액이 10만원 이상이라 현금영수증 의무발행 대상입니다.\n발급하지 않으면 미발급 금액의 20% 가산세가 붙을 수 있어요.` : ''))) return;
+      const S = schedules.find(x => x.id === r.s.id) || r.s; S.receiptType = '미발행'; S.receiptIssued = false; S.receiptDate = ''; save();
+    });
     if (r.auto) {
       mk('🙋 손님 요청 → 발급 대기', 'btn-submit', () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; } rcFix(r.s); r.s[r.k + 'RcReq'] = true; save(); });
     } else if (!r.st) {
@@ -4571,6 +4604,98 @@ $('cdExcel').onclick = () => {
   XLSX.writeFile(wb, `카드정산_${todayStr()}.xlsx`);
 };
 
+/* ===== 🚫 증빙 미발행 =====
+   증빙을 '미발행'으로 고른 일정의 현금·계좌입금 계약금·중도금·잔금 (카드는 카드정산에서 관리)
+   저장 필드: {k}NrBy 받은 사람, {k}NrMemo 메모, {k}NrAt 회사 입금(인계) 확인일 */
+function nrRows() {
+  const out = [];
+  schedules.forEach(s => {
+    if (!isNoRc(s.receiptType)) return;
+    const totalDeal = Math.max(grandOf(s), PAY_PARTS.reduce((x, p) => x + toNum(s[p]), 0));
+    PAY_PARTS.forEach(k => {
+      if (!s[k + 'Paid'] || (s[k + 'Method'] || '') === '카드') return;
+      const amt = toNum(s[k]); if (!amt) return;
+      out.push({ s, k, amt, m: s[k + 'Method'] || '', paidAt: normDay(s[k + 'PaidAt']) || '', by: s[k + 'NrBy'] || '', memo: s[k + 'NrMemo'] || '', inAt: s[k + 'NrAt'] || '', big: Math.max(totalDeal, amt) >= 100000 });
+    });
+  });
+  return out.sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''));
+}
+const nrLate = r => !r.inAt && r.paidAt && rcDiff(todayStr(), r.paidAt) > 3;
+function nrFiltered(all) {
+  const v = $('nrView').value, mo = $('nrMonth').value, q = ($('nrQ').value || '').trim().toLowerCase();
+  return all.filter(r => (v === 'all' || (v === 'todo' && !r.inAt) || (v === 'done' && r.inAt))
+    && (!mo || (r.paidAt || '').slice(0, 7) === mo)
+    && (!q || [r.s.customer, r.s.phone, r.by, r.memo, r.m].join(' ').toLowerCase().includes(q)));
+}
+function renderNr() {
+  if (!$('nrBody')) return;
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#nrBody')) return;   // 입력 중에는 다시 그리지 않음
+  const all = nrRows(), cur = todayStr().slice(0, 7);
+  const wait = all.filter(r => !r.inAt), late = all.filter(nrLate), big = all.filter(r => r.big);
+  const tb = document.querySelector('.tab-btn[data-tab="noreceipt"]');
+  if (tb) tb.innerHTML = '🚫 증빙 미발행' + (wait.length ? ` <span class="rc-badge${late.length ? ' hot' : ''}">${wait.length}</span>` : '');
+  const sum = a => tiWon(a.reduce((x, r) => x + r.amt, 0)) + '원';
+  const mon = all.filter(r => (r.paidAt || '').slice(0, 7) === cur);
+  const msg = [`이번 달(${+cur.slice(5)}월) 증빙 미발행 입금 <b>${mon.length}건 ${sum(mon)}</b> (현금 ${sum(mon.filter(r => r.m === '현금'))} · 계좌 ${sum(mon.filter(r => r.m === '계좌입금'))}) · 전체 ${all.length}건 ${sum(all)}`];
+  if (wait.length) msg.push(`<b class="rc-warn">⏳ 회사 입금(인계) 대기 ${wait.length}건 ${sum(wait)}</b>`);
+  if (late.length) msg.push(`<b class="rc-over">⛔ 받은 지 3일이 지나도 회사 입금 확인이 안 된 ${late.length}건</b> — 받은 사람에게 확인하세요.`);
+  if (big.length) msg.push(`<span class="rc-warn">⚠️ 10만원 이상 거래 ${big.length}건 ${sum(big)}은 현금영수증 의무발행 대상입니다. (미발급 시 20% 가산세)</span>`);
+  $('nrBanner').innerHTML = msg.join('<br>');
+  $('nrBanner').className = 'rc-banner' + (late.length ? ' hot' : '');
+  const rows = nrFiltered(all);
+  $('nrCount').textContent = `(${rows.length}건 · ${sum(rows)})`;
+  const body = $('nrBody'); body.innerHTML = '';
+  if (!rows.length) body.innerHTML = '<tr><td colspan="9" class="empty">해당하는 건이 없습니다.</td></tr>';
+  rows.forEach(r => {
+    const tr = document.createElement('tr'), s = r.s, k = r.k;
+    const S = () => schedules.find(x => x.id === s.id) || s;
+    if (nrLate(r)) tr.style.background = '#fff5f5';
+    const td = (h, css) => { const c = document.createElement('td'); if (h instanceof Node) c.appendChild(h); else c.innerHTML = h; if (css) c.style.cssText = css; tr.appendChild(c); return c; };
+    const inp = (val, ph, w, fn) => { const i = document.createElement('input'); i.type = 'text'; i.value = val; i.placeholder = ph; i.style.cssText = `width:${w}px;padding:4px;font-size:.8rem;`; i.onchange = () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); i.value = val; return; } fn(i.value.trim()); i.blur(); save(); }; return i; };
+    td(r.paidAt ? rcDayLbl(r.paidAt) : '<span class="rc-warn">날짜 없음</span>', 'white-space:nowrap;');
+    td(`<b>${escAttr(s.customer || '이름 없음')}</b>${s.phone ? '<div class="hint" style="margin:0;">' + escAttr(s.phone) + '</div>' : ''}`);
+    td(PAY_LABEL[k], 'white-space:nowrap;');
+    td(r.m ? (r.m === '현금' ? '💵 현금' : '🏦 계좌입금') : '<span class="rc-warn">미입력</span>', 'white-space:nowrap;');
+    td(`<b>${tiWon(r.amt)}</b>${r.big ? '<div class="hint rc-warn" style="margin:0;">⚠️ 의무발행 대상</div>' : ''}`, 'text-align:right;white-space:nowrap;');
+    td(inp(r.by, '받은 사람', 80, v => { S()[k + 'NrBy'] = v; }));
+    td(inp(r.memo, '메모', 130, v => { S()[k + 'NrMemo'] = v; }));
+    if (r.inAt) {
+      const d = document.createElement('input'); d.type = 'date'; d.value = r.inAt; d.title = '회사 입금(인계) 확인일'; d.style.cssText = 'width:122px;padding:2px;font-size:.72rem;';
+      d.onchange = () => { S()[k + 'NrAt'] = d.value; d.blur(); save(); };
+      td(d);
+    } else td(nrLate(r) ? `<span class="rc-over">${rcDiff(todayStr(), r.paidAt)}일 지남</span>` : '<span class="rc-warn">대기</span>', 'white-space:nowrap;');
+    const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
+    const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = () => { if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; } fn(); }; act.appendChild(b); };
+    if (!r.inAt) mk('✅ 회사 입금 확인', 'btn-submit', () => {
+      if (!r.by && !confirm('받은 사람을 아직 적지 않았습니다. 그래도 회사 입금 확인할까요?')) return;
+      S()[k + 'NrAt'] = todayStr(); save();
+    });
+    else mk('↩ 되돌리기', 'btn-clear', () => { if (confirm('회사 입금 대기로 되돌릴까요?')) { S()[k + 'NrAt'] = ''; save(); } });
+    mk('🧾 현금영수증으로', 'btn-clear', () => {
+      if (!confirm(`${s.customer || '이 고객'}님 일정의 증빙을 '현금영수증'으로 바꿀까요?\n🧾 현금영수증 탭에 발급 대기로 올라갑니다. (받은 사람·메모는 남아 있어요)`)) return;
+      const x = S(); x.receiptType = '현금영수증'; x.receiptIssued = false; x.receiptDate = ''; rcReset(x); save();
+    });
+    td(act);
+    body.appendChild(tr);
+  });
+}
+$('nrBody').addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!a || !a.closest || !a.closest('#nrBody')) renderNr(); }, 0));
+$('nrView').onchange = renderNr;
+$('nrMonth').onchange = renderNr;
+$('nrQ').oninput = renderNr;
+$('nrExcel').onclick = () => {
+  if (typeof XLSX === 'undefined') { alert('엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  const rows = nrFiltered(nrRows());
+  if (!rows.length) { alert('내려받을 건이 없습니다.'); return; }
+  const a = [['받은 날', '고객명', '연락처', '구분', '받은 방법', '금액', '공급가액', '부가세', '받은 사람', '회사 입금 확인일', '상태', '의무발행 대상(10만원 이상)', '메모']];
+  rows.forEach(r => { const vt = r.s.vatType === '없음' ? 0 : r.amt - Math.round(r.amt / 1.1); a.push([r.paidAt, r.s.customer || '', r.s.phone || '', PAY_LABEL[r.k], r.m, r.amt, r.amt - vt, vt, r.by, r.inAt, r.inAt ? '회사 입금 완료' : nrLate(r) ? '확인 필요' : '입금 대기', r.big ? '예' : '', r.memo]); });
+  a.push([]); a.push(['합계', '', '', '', '', rows.reduce((x, r) => x + r.amt, 0)]);
+  const ws = XLSX.utils.aoa_to_sheet(a);
+  ws['!cols'] = [12, 14, 15, 8, 10, 13, 12, 11, 10, 14, 13, 14, 30].map(w => ({ wch: w }));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '증빙미발행');
+  XLSX.writeFile(wb, `증빙미발행_입금_${todayStr()}.xlsx`);
+};
+
 function getForm() {
   const o = {};
   for (const k in FIELD_IDS) {
@@ -4717,7 +4842,7 @@ function isFiltered() { return !!(fSrc || filterStage || fQ || fEng || fPay || f
 function payState(s) {
   const t = grandOf(s), paid = paidSum(s);
   return { unpaid: t > 0 && t - paid > 0, done: t > 0 && t - paid <= 0, depositNo: toNum(s.deposit) > 0 && !s.depositPaid, middleNo: toNum(s.middle) > 0 && !s.middlePaid, balanceNo: toNum(s.balance) > 0 && !s.balancePaid,
-    receiptNo: !!s.receiptType && !s.receiptIssued, cashReceipt: s.receiptType === '현금영수증', expReceipt: s.receiptType === '지출증빙', taxInvoice: s.receiptType === '세금계산서' };
+    receiptNo: !!s.receiptType && !isNoRc(s.receiptType) && !s.receiptIssued, cashReceipt: s.receiptType === '현금영수증', expReceipt: s.receiptType === '지출증빙', taxInvoice: s.receiptType === '세금계산서' };
 }
 function matchRow(s, skipCol) {
   for (const i in hf) { if (+i !== skipCol && !hf[i].has(HF_COLS[i].get(s))) return false; }
@@ -4885,6 +5010,7 @@ function render() {
   try { renderRc(); } catch (e) {}
   try { renderTi(); } catch (e) {}
   try { renderCd(); } catch (e) {}
+  try { renderNr(); } catch (e) {}
   const rows = schedules.filter(s => matchRow(s));
   $('count').textContent = schedules.length ? (isFiltered() ? `(${rows.length}/${schedules.length}건)` : `(${schedules.length}건)`) : '';
   if (!rows.length) {
@@ -5518,7 +5644,7 @@ function cellVal(k, v) {
   if (k === 'status') return normStage(cellStr(v));
   if (k === 'depositPaid' || k === 'middlePaid' || k === 'balancePaid' || k === 'receiptIssued') return /^(입금|완료|발급|y|o|true|1|✔|✅)/i.test(cellStr(v));
   if (k === 'phone' || k === 'engPhone') return phoneStr(v);
-  if (k === 'receiptType') { const t = cellStr(v); return /지출/.test(t) ? '지출증빙' : /세금/.test(t) ? '세금계산서' : /현금/.test(t) ? '현금영수증' : t; }
+  if (k === 'receiptType') { const t = cellStr(v); return /미발행|무자료/.test(t) ? '미발행' : /지출/.test(t) ? '지출증빙' : /세금/.test(t) ? '세금계산서' : /현금/.test(t) ? '현금영수증' : t; }
   if ((k === 'cost' || k === 'total' || k === 'deposit' || k === 'middle' || k === 'balance') && typeof v === 'number') return v.toLocaleString('ko-KR');
   return cellStr(v);
 }
