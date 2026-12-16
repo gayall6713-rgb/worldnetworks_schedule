@@ -2562,6 +2562,7 @@ async function loadFromServer() {
       showSync("✅ 최신 상태입니다");
       openFromLink();
     }
+    loadSharedBiz();
   } catch (err) { if (err.message !== 'AUTH') showSync("⚠️ 인터넷 연결 불안정"); }
 }
 window.onload = () => { boot(); };
@@ -4062,13 +4063,37 @@ function bizDirectory() {
     const filled = BIZ_F.filter(f => String(s[f] || '').trim()).length;
     if (!m[k] || filled > m[k].filled || (filled === m[k].filled && (s.visit || '') > (m[k].s.visit || ''))) m[k] = { s, filled };
   });
-  return Object.keys(m).map(k => { const o = { key: k }; BIZ_F.forEach(f => o[f] = m[k].s[f] || ''); return o; })
-    .sort((a, b) => (a.bizName || '').localeCompare(b.bizName || '', 'ko'));
+  const out = Object.keys(m).map(k => { const o = { key: k }; BIZ_F.forEach(f => o[f] = m[k].s[f] || ''); return o; });
+  // 업무관리 거래처(공유)도 함께: 일정에 적은 값이 우선, 빈 칸은 업무관리 값으로
+  const byKey = {}; out.forEach(o => { byKey[o.key] = o; });
+  sharedBiz.forEach(c => {
+    const k = String(c.key || c.bizNo || '').replace(/\D/g, ''); if (k.length !== 10) return;
+    let o = byKey[k];
+    if (!o) { o = { key: k, shared: true }; BIZ_F.forEach(f => o[f] = ''); byKey[k] = o; out.push(o); }
+    BIZ_F.forEach(f => { if (!o[f] && c[f]) o[f] = c[f]; });
+    if (!o.bizNo) o.bizNo = fmtBizNo(k);
+  });
+  return out.sort((a, b) => (a.bizName || '').localeCompare(b.bizName || '', 'ko'));
+}
+/* 업무관리 거래처 공유 목록 (업무관리 DB '업무_거래처') — 관리자·직원만 */
+let sharedBiz = [], sharedBizAt = 0;
+try { sharedBiz = JSON.parse(localStorage.getItem('wn_shared_biz') || '[]') || []; } catch (e) { sharedBiz = []; }
+async function loadSharedBiz(force) {
+  if (!canEdit() || !SCRIPT_URL || !authToken) return;
+  if (!force && Date.now() - sharedBizAt < 5 * 60 * 1000) return;
+  sharedBizAt = Date.now();
+  try {
+    const r = await api('sharedClients');
+    if (r && r.ok && Array.isArray(r.clients)) {
+      sharedBiz = r.clients;
+      try { localStorage.setItem('wn_shared_biz', JSON.stringify(sharedBiz)); } catch (e) {}
+    }
+  } catch (e) { sharedBizAt = 0; }
 }
 function fillBizPick(sel) {
   const list = bizDirectory();
   sel.innerHTML = '';
-  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = list.length ? `📂 등록된 사업자 불러오기 (${list.length}곳)` : '📂 등록된 사업자 없음'; sel.appendChild(o0);
+  const o0 = document.createElement('option'); o0.value = ''; o0.textContent = list.length ? `📂 등록된 사업자 불러오기 (업무관리 거래처 포함 ${list.length}곳)` : '📂 등록된 사업자 없음'; sel.appendChild(o0);
   list.forEach(b => { const o = document.createElement('option'); o.value = b.key; o.textContent = `${b.bizName || '(상호 없음)'} · ${fmtBizNo(b.bizNo)}${b.bizCeo ? ' · ' + b.bizCeo : ''}`; sel.appendChild(o); });
 }
 function bizCertHtml(url, name) {
@@ -4274,7 +4299,8 @@ $('bizMSave').onclick = () => {
   schedules.forEach(s => { if (ids.has(s.id)) BIZ_F.forEach(f => { s[f] = v[f]; }); });
   closeBizModal();
   save();
-  showSync(`✅ 사업자 정보를 ${ids.size}개 일정에 반영했습니다`);
+  showSync(`✅ 사업자 정보를 ${ids.size}개 일정에 반영했습니다 (업무관리 거래처에도 등록)`);
+  setTimeout(() => loadSharedBiz(true), 8000);
 };
 
 /* ===== 📑 세금계산서 발급 관리 (월합계, 관리자·직원만) =====
