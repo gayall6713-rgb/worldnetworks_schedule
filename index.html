@@ -957,8 +957,8 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     </div>
     <div id="tiBanner" class="rc-banner"></div>
     <div class="filter-bar">
-      <select id="tiView"><option value="todo">⬜ 발급 대기</option><option value="done">✅ 발급 완료</option><option value="skip">➖ 제외</option><option value="all">전체</option></select>
-      <input type="month" id="tiMonth" title="작성 월 (입금 월, 비우면 전체)">
+      <select id="tiView"><option value="todo">⬜ 발급 대기</option><option value="done">✅ 발급 완료</option><option value="unpaid">💰 발급했는데 미입금</option><option value="pre">⏳ 입금 전 (미발급)</option><option value="skip">➖ 제외</option><option value="all">전체</option></select>
+      <input type="month" id="tiMonth" title="작성 월 (입금 월 · 먼저 발급한 건은 발급 월, 비우면 전체)">
       <input type="text" id="tiQ" placeholder="🔍 상호·고객명·사업자번호 검색" style="flex:1;min-width:140px;padding:8px;border:1px solid #ddd;border-radius:6px;">
     </div>
     <div class="rc-bulk">
@@ -969,6 +969,7 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
     <div class="table-responsive"><table class="rc-tbl"><thead><tr><th></th><th>작성일자</th><th>발급 기한</th><th>공급받는자 (사업자 정보)</th><th>이메일</th><th>입금 내역</th><th>공급가액</th><th>세액</th><th>합계</th><th>승인번호 · 메모</th><th>처리</th></tr></thead><tbody id="tiBody"></tbody></table></div>
     <div class="hint" style="margin-top:10px;line-height:1.6;">
       • 증빙을 <b>세금계산서</b>로 고른 일정의 계약금·중도금·잔금을 <b>현금·계좌입금</b>으로 ‘입금 완료’ 체크하면 여기에 올라옵니다. 카드 결제는 빠집니다.<br>
+      • 입금 전이라도 손님이 요청해 <b>먼저 발급</b>했다면, 일정에서 ‘발급 완료’를 체크하거나 [⏳ 입금 전] 목록에서 [발급 완료]를 누르세요. <b>발급 완료</b>와 <b>💰 발급했는데 미입금</b> 목록에 함께 나오고, 입금은 미수금으로 남습니다.<br>
       • 같은 달에 같은 사업자에게 받은 돈은 <b>한 줄(월합계)</b>로 묶입니다. 작성일자는 <b>그 달 말일</b>, 발급 기한은 <b>다음 달 10일</b>(토·일이면 다음 월요일, 공휴일은 직접 확인)입니다.<br>
       • 기한을 넘겨도 <b>확정신고 기한(1~6월분 7/25, 7~12월분 다음 해 1/25)</b> 안에 발급하면 가산세가 공급가액의 2% → 1%로 줄어요.<br>
       • 🏢 버튼으로 <b>사업자등록번호·상호·대표자·주소·업태·종목·이메일</b>과 사업자등록증 사진을 넣어 두면, 같은 사업자번호의 다른 일정에도 한 번에 반영되고 다음 일정에서 불러올 수 있어요.<br>
@@ -3511,6 +3512,7 @@ function payCell(item) {
     const cb = document.createElement('input');
     cb.type = 'checkbox'; cb.style.width = 'auto'; cb.checked = !!item[k + 'Paid'];
     cb.onchange = () => {
+      if (item.receiptType === '세금계산서') tiFix(item);   // 먼저 발급한 기록을 입금 체크 전에 고정
       item[k + 'Paid'] = cb.checked;
       item[k + 'PaidAt'] = cb.checked ? (item[k + 'PaidAt'] || todayStr()) : '';
       save();
@@ -4290,20 +4292,25 @@ const tiConfirmDue = ym => { const [y, m] = ym.split('-').map(Number); return m 
 function tiState(s, k) {
   if (s[k + 'Ti'] !== undefined && s[k + 'Ti'] !== null) return { st: s[k + 'Ti'] || '', at: normDay(s[k + 'TiAt']) };
   const rd = normDay(s.receiptDate), pd = normDay(s[k + 'PaidAt']);
-  if (s.receiptType === '세금계산서' && s.receiptIssued && (!rd || !pd || pd <= rd)) return { st: '발급', at: rd };
+  if (s.receiptType === '세금계산서' && s.receiptIssued && (!s[k + 'Paid'] || !rd || !pd || pd <= rd)) return { st: '발급', at: rd };
   return { st: '', at: '' };
 }
+/* 세금계산서 대상 입금 건: 입금 완료한 건 + 아직 입금 전이지만 먼저 발급(선발행)한 건 */
+const tiPartOn = (s, k) => !!toNum(s[k]) && (s[k + 'Method'] || '') !== '카드' && (s[k + 'Paid'] || s[k + 'Ti'] === '발급');
 function tiParts() {
   const out = [];
   schedules.forEach(s => {
     if (s.receiptType !== '세금계산서') return;
     PAY_PARTS.forEach(k => {
-      if (!s[k + 'Paid']) return;
       const amt = toNum(s[k]); if (!amt) return;
       if ((s[k + 'Method'] || '') === '카드') return;
-      const paidAt = normDay(s[k + 'PaidAt']), st = tiState(s, k);
+      const paid = !!s[k + 'Paid'], paidAt = paid ? normDay(s[k + 'PaidAt']) : '', st = tiState(s, k);
+      // 입금 전 + 미발급 = '입금 전'(pre): 발급 대기로 세지 않음, 손님이 요청하면 먼저 발급 가능
+      const stv = !paid && !st.st ? 'pre' : st.st;
+      // 먼저 발급한 건(입금 전 또는 입금일보다 먼저 발급)은 발급한 달로 묶음
+      const month = (st.st === '발급' && st.at && (!paidAt || st.at < paidAt) ? st.at : paidAt || '').slice(0, 7);
       const vat = s.vatType === '없음' ? 0 : amt - Math.round(amt / 1.1);
-      out.push({ s, k, amt, paidAt, month: (paidAt || '').slice(0, 7), st: st.st, at: st.at, no: s[k + 'TiNo'] || '', supply: amt - vat, vat });
+      out.push({ s, k, amt, paid, paidAt, month, st: stv, at: st.at, no: s[k + 'TiNo'] || '', supply: amt - vat, vat });
     });
   });
   return out;
@@ -4325,6 +4332,7 @@ function tiGroups() {
     g.at = g.parts.map(p => p.at || '').sort().pop() || '';
     g.no = (g.parts.find(p => p.no) || {}).no || '';
     g.ids = [...new Set(g.parts.map(p => p.s.id))];
+    g.unpaid = g.parts.filter(p => !p.paid).reduce((a, p) => a + p.amt, 0);
     g.names = [...new Set(g.parts.map(p => p.s.customer || '이름 없음'))];
     return g;
   }).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : (a.s0.bizName || '').localeCompare(b.s0.bizName || '', 'ko'));
@@ -4332,14 +4340,15 @@ function tiGroups() {
 function tiFix(s) { PAY_PARTS.forEach(k => { if (s[k + 'Ti'] === undefined || s[k + 'Ti'] === null) { const r = tiState(s, k); s[k + 'Ti'] = r.st; s[k + 'TiAt'] = r.at; } }); }
 function tiSync(s) {
   if (s.receiptType !== '세금계산서') return;
-  const parts = PAY_PARTS.filter(k => s[k + 'Paid'] && toNum(s[k]) && s[k + 'Method'] !== '카드');
+  const parts = PAY_PARTS.filter(k => tiPartOn(s, k));
   if (!parts.length) return;
   const all = parts.every(k => s[k + 'Ti'] === '발급' || s[k + 'Ti'] === '제외');
   s.receiptIssued = all && parts.some(k => s[k + 'Ti'] === '발급');
   s.receiptDate = s.receiptIssued ? parts.map(k => s[k + 'TiAt'] || '').sort().pop() : '';
 }
 function tiLegacyApply(item) {
-  PAY_PARTS.forEach(k => { if (item[k + 'Paid'] && item[k + 'Ti'] !== '제외') { item[k + 'Ti'] = item.receiptIssued ? '발급' : ''; item[k + 'TiAt'] = item.receiptIssued ? (item[k + 'TiAt'] || item.receiptDate || todayStr()) : ''; } });
+  // 일정에서 '발급 완료'를 체크하면 입금 전인 계약금·중도금·잔금도 발급(선발행)으로 기록
+  PAY_PARTS.forEach(k => { if (toNum(item[k]) && (item[k + 'Method'] || '') !== '카드' && item[k + 'Ti'] !== '제외') { item[k + 'Ti'] = item.receiptIssued ? '발급' : ''; item[k + 'TiAt'] = item.receiptIssued ? (item[k + 'TiAt'] || item.receiptDate || todayStr()) : ''; } });
 }
 function tiSet(parts, st, memo, at) {
   if (!canEdit()) { alert('이 작업을 할 권한이 없습니다.'); return; }
@@ -4356,7 +4365,8 @@ function tiSet(parts, st, memo, at) {
 }
 function tiTag(g) {
   const t = todayStr();
-  if (g.st === '발급') return ['✅ ' + (g.at ? rcDayLbl(g.at) : '발급'), 'rc-ok'];
+  if (g.st === 'pre') return ['⏳ 입금 전 · 요청 시 발급', 'rc-muted'];
+  if (g.st === '발급') return ['✅ ' + (g.at ? rcDayLbl(g.at) : '발급') + (g.unpaid ? ' · 💰 미입금' : ''), 'rc-ok'];
   if (g.st === '제외') return ['➖ 제외', 'rc-muted'];
   if (!g.due) return ['입금일 없음', 'rc-warn'];
   if (g.month >= t.slice(0, 7)) return [`이번 달 모으는 중 · ${rcDayLbl(g.due)}까지`, 'rc-norm'];
@@ -4368,7 +4378,7 @@ function tiTag(g) {
 }
 function tiFiltered(all) {
   const v = $('tiView').value, mo = $('tiMonth').value, q = ($('tiQ').value || '').trim().replace(/-/g, '').toLowerCase();
-  return all.filter(g => (v === 'all' || (v === 'todo' && !g.st) || (v === 'done' && g.st === '발급') || (v === 'skip' && g.st === '제외'))
+  return all.filter(g => (v === 'all' || (v === 'todo' && !g.st) || (v === 'done' && g.st === '발급') || (v === 'unpaid' && g.st === '발급' && g.unpaid) || (v === 'pre' && g.st === 'pre') || (v === 'skip' && g.st === '제외'))
     && (!mo || g.month === mo)
     && (!q || ([g.s0.bizName, g.s0.bizNo, g.s0.bizCeo, g.s0.bizEmail].concat(g.names).join(' ')).replace(/-/g, '').toLowerCase().includes(q)));
 }
@@ -4388,6 +4398,8 @@ function renderTi() {
   if (soon.length) msg.push(`<b class="rc-over">🔥 ${rcDayLbl(soon[0].due)}까지 발급할 지난달분 ${soon.length}건</b> (${sumOf(soon)})`);
   if (wait.length) msg.push(`<b class="rc-warn">📅 지난달분 ${wait.length}건</b> (${sumOf(wait)}) — ${rcDayLbl(wait[0].due)}까지 발급하세요.`);
   msg.push(`이번 달(${+cur.slice(5)}월) 입금 <b>${curT.length}건</b> (${sumOf(curT)}) — 말일(${rcDayLbl(tiMonthEnd(cur))})자로 모아 <b>${rcDayLbl(tiDue(cur))}</b>까지 발급`);
+  const owe = all.filter(g => g.st === '발급' && g.unpaid);
+  if (owe.length) msg.push(`<b class="rc-warn">💰 세금계산서는 발급했는데 아직 입금 전인 ${owe.length}건</b> (${tiWon(owe.reduce((x, g) => x + g.unpaid, 0))}원) — 입금되면 일정에서 ‘입금 완료’를 체크하세요.`);
   if (noBiz.length) msg.push(`<b class="rc-warn">🏢 사업자번호·상호·이메일이 빠진 ${noBiz.length}건</b> — 🏢 버튼으로 채워 주세요.`);
   $('tiBanner').innerHTML = msg.join('<br>');
   $('tiBanner').className = 'rc-banner' + (hot ? ' hot' : '');
@@ -4423,7 +4435,7 @@ function renderTi() {
     bz.appendChild(eb);
     td(bz, 'min-width:200px;');
     td(s0.bizEmail ? escAttr(s0.bizEmail) : '<span class="rc-warn">이메일 없음</span>', 'font-size:.8rem;');
-    td('<div class="ti-parts">' + g.parts.map(p => `${PAY_LABEL[p.k]} ${p.paidAt ? rcDayLbl(p.paidAt) : '날짜 없음'} · ${tiWon(p.amt)}${g.names.length > 1 ? ' · ' + escAttr(p.s.customer || '') : ''}${p.s[p.k + 'Method'] ? '' : ' <span class="rc-warn">(결제수단 미입력)</span>'}`).join('<br>') + '</div>');
+    td('<div class="ti-parts">' + g.parts.map(p => `${PAY_LABEL[p.k]} ${!p.paid ? '<span class="rc-warn">💰 입금 전</span>' : p.paidAt ? rcDayLbl(p.paidAt) : '날짜 없음'} · ${tiWon(p.amt)}${g.names.length > 1 ? ' · ' + escAttr(p.s.customer || '') : ''}${!p.paid || p.s[p.k + 'Method'] ? '' : ' <span class="rc-warn">(결제수단 미입력)</span>'}`).join('<br>') + '</div>');
     td(`<b>${tiWon(g.supply)}</b>`, 'text-align:right;white-space:nowrap;');
     td(tiWon(g.vat), 'text-align:right;white-space:nowrap;');
     td(`<b>${tiWon(g.amt)}</b>`, 'text-align:right;white-space:nowrap;');
@@ -4432,8 +4444,9 @@ function renderTi() {
     td(no);
     const act = document.createElement('div'); act.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;';
     const mk = (t, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-sm ' + cls; b.textContent = t; b.style.cssText = 'margin:0;padding:4px 8px;font-size:.75rem;flex:0 0 auto;'; b.onclick = fn; act.appendChild(b); };
-    if (!g.st) {
+    if (!g.st || g.st === 'pre') {
       mk('✅ 발급 완료', 'btn-submit', () => {
+        if (g.st === 'pre' && !confirm('아직 입금 전인 건입니다.\n손님 요청으로 세금계산서를 먼저 발급했다면 발급 완료로 처리할까요?\n(입금은 미수금으로 계속 남습니다)')) return;
         if (!ok && !confirm('사업자번호·상호가 아직 없습니다.\n홈택스에서 발급을 마쳤다면 그대로 완료 처리할까요?')) return;
         tiSet(g.parts, '발급', no.value.trim());
       });
@@ -4474,7 +4487,7 @@ $('tiExcel').onclick = () => {
   rows.forEach(g => {
     const s0 = g.s0;
     a.push([g.write, g.due, fmtBizNo(s0.bizNo), s0.bizName || '', s0.bizCeo || '', s0.bizAddr || '', s0.bizType || '', s0.bizItem || '', s0.bizEmail || '', s0.bizManager || '', s0.bizGoods || '창호공사',
-      g.supply, g.vat, g.amt, g.parts.map(p => `${PAY_LABEL[p.k]} ${p.paidAt} ${tiWon(p.amt)}`).join(' / '), g.names.join(', '), g.st || '대기', g.at || '', g.no || '', s0.bizCertUrl || '']);
+      g.supply, g.vat, g.amt, g.parts.map(p => `${PAY_LABEL[p.k]} ${p.paid ? p.paidAt : '입금 전'} ${tiWon(p.amt)}`).join(' / '), g.names.join(', '), g.st === 'pre' ? '입금 전' : (g.st || '대기') + (g.st === '발급' && g.unpaid ? ' (미입금 ' + tiWon(g.unpaid) + ')' : ''), g.at || '', g.no || '', s0.bizCertUrl || '']);
   });
   a.push([]); a.push(['합계', '', '', '', '', '', '', '', '', '', '', rows.reduce((x, g) => x + g.supply, 0), rows.reduce((x, g) => x + g.vat, 0), rows.reduce((x, g) => x + g.amt, 0)]);
   const ws = XLSX.utils.aoa_to_sheet(a);
@@ -5355,6 +5368,7 @@ $('scheduleForm').addEventListener('submit', e => {
   const oldRc = editingId ? !!(schedules.find(s => s.id === editingId) || {}).receiptIssued : false;
   const oldType = editingId ? ((schedules.find(s => s.id === editingId) || {}).receiptType || '') : '';
   if (editingId) {
+    { const o = schedules.find(s => s.id === editingId); if (o && o.receiptType === '세금계산서') tiFix(o); }   // 수정해도 세금계산서 발급 기록 유지
     schedules = schedules.map(s => s.id === editingId ? { ...s, ...data, id: editingId, reportAt: data.report ? (s.report !== data.report ? nowStr() : s.reportAt) : '', reportImageLink: data.reportImageLink || s.reportImageLink } : s);
   } else {
     const dup = schedules.some(s => Object.keys(FIELD_IDS).every(k => (s[k] || '') === (data[k] || '')));
