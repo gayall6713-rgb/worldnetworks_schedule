@@ -1088,6 +1088,9 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
                 <input type="date" id="receiptDate" title="발급 날짜">
               </div>
               <div id="rcIdBox" style="margin-top:6px;display:none;"><div style="font-size:.8rem;font-weight:bold;margin-bottom:3px;">📞 발급 번호</div><input type="text" id="rcId" placeholder="발급 번호 — 고객 연락처와 다를 때만 입력"><div id="rcIdHint" class="hint" style="margin-top:3px;"></div></div>
+              <div id="rcNoBox" style="margin-top:8px;display:none;"><div style="font-size:.8rem;font-weight:bold;margin-bottom:3px;">🔢 승인번호</div>
+                <div id="rcNoRows" style="display:flex;flex-direction:column;gap:4px;"></div>
+                <div class="hint" style="margin-top:3px;">현금영수증·세금계산서 메뉴의 승인번호와 같은 칸입니다. 여기서 고치면 그 메뉴에도 똑같이 바뀝니다.</div></div>
               <div id="bizBox">
                 <div class="biz-h"><span>🏢 사업자 정보 (세금계산서 · 지출증빙)</span>
                   <select id="bizPick" style="width:auto;padding:4px;font-size:.8rem;"><option value="">📂 등록된 사업자 불러오기</option></select></div>
@@ -1381,10 +1384,18 @@ input[type=file]::file-selector-button{border:1px solid var(--line-2);background
   <pre id="nbText"></pre>
   <div class="nb-btns"><button class="nb-kakao" onclick="sendNotify()">💬 카톡으로 보내기</button><button class="nb-copy" id="nbSms" onclick="smsNotify()" style="display:none;">📱 문자</button><button class="nb-copy" onclick="copyNotify()">📋 복사</button></div>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<!-- 1218 속도 개선: 엑셀·글자 인식·이미지 저장 도구는 화면을 막지 않고 뒤에서 불러옴 -->
+<script async src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <script>
+/* 도구를 다 불러오기 전에 엑셀·사진 버튼을 누르면 안내 */
+(function () {
+  const lib = /XLSX|Tesseract|html2canvas/;
+  const tell = m => { if (lib.test(m || '') && /not defined|find variable|undefined/i.test(m || '')) alert('엑셀·사진 도구를 불러오는 중입니다. 잠시 후 다시 눌러 주세요.\n(계속 안 되면 인터넷 연결을 확인해 주세요)'); };
+  window.addEventListener('error', e => tell(e && e.message));
+  window.addEventListener('unhandledrejection', e => tell(e && e.reason && (e.reason.message || String(e.reason))));
+})();
 const $ = id => document.getElementById(id);
 /* 화면에 글자를 안전하게 넣기 위한 도우미 */
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -1588,11 +1599,65 @@ function normDay(v) {
   if (isNaN(d)) return t;
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-function ensureIds() { schedules.forEach(s => { if (!s.id) s.id = uid(); if (s.visit) s.visit = normVisit(s.visit); if (s.status) s.status = normStage(s.status); Object.keys(s).forEach(k => { if (DAY_KEY(k) && s[k]) s[k] = normDay(s[k]); }); }); }
+function normItem(s) { if (!s.id) s.id = uid(); if (s.visit) s.visit = normVisit(s.visit); if (s.status) s.status = normStage(s.status); Object.keys(s).forEach(k => { if (DAY_KEY(k) && s[k]) s[k] = normDay(s[k]); }); return s; }
+function ensureIds() { schedules.forEach(normItem); }
 ensureIds();
+
+/* ===== 1218 추가: 여러 사람이 함께 써도 서로 덮어쓰지 않게 =====
+   base = 마지막으로 서버(구글 시트)에서 받은 일정 모습. 저장할 때는 먼저 서버의 최신 일정을 받아,
+   '이 기기에서 base와 달라진 칸'만 최신 일정 위에 얹어서 올립니다.
+   → 화면을 오래 켜 둔 기기가 저장해도 다른 사람이 바꾼 칸은 예전 값으로 돌아가지 않습니다.
+   → 저장에 실패한 수정분도 다음에 앱을 열면 자동으로 다시 올라갑니다. */
+const BASE_KEY = STORE_KEY + '_base';
+const normList = list => (Array.isArray(list) ? list : []).filter(x => x && typeof x === 'object').map(normItem);
+function snapMap(list) { const m = new Map(); (list || []).forEach(x => { if (x && x.id) m.set(x.id, JSON.stringify(x)); }); return m; }
+let baseMap;
+try { const b = JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); baseMap = Array.isArray(b) ? snapMap(normList(b)) : snapMap(schedules); } catch (e) { baseMap = snapMap(schedules); }
+function setBase(list) {
+  baseMap = snapMap(list); rememberIds(list);
+  try { localStorage.setItem(BASE_KEY, JSON.stringify(list)); } catch (e) {}
+}
+function persistLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(schedules)); } catch (e) {} }
+/* 이 기기에서 바뀐 것(서버에 아직 안 올라간 것)이 있는지 */
+function hasLocalChanges() {
+  const cur = new Set();
+  for (const x of schedules) { cur.add(x.id); if (baseMap.get(x.id) !== JSON.stringify(x)) return true; }
+  for (const id of baseMap.keys()) if (!cur.has(id)) return true;
+  return false;
+}
+/* server 목록 위에 local에서 ref(비교 기준)와 달라진 칸만 얹음 */
+function mergeInto(server, local, ref) {
+  const localById = new Map(local.map(x => [x.id, x]));
+  const out = [], seen = new Set(), dropped = [];
+  server.forEach(S => {
+    seen.add(S.id);
+    const L = localById.get(S.id), R = ref.get(S.id);
+    if (!L) { if (R === undefined) out.push(S); return; }      // 이 기기가 모르는 새 일정은 그대로, 이 기기에서 지운 일정은 뺌
+    if (R === undefined) { out.push(S); return; }
+    const lj = JSON.stringify(L);
+    if (lj === R) { out.push(S); return; }                      // 이 기기에서 안 바꾼 일정 → 서버 최신본
+    const r = JSON.parse(R), res = Object.assign({}, S);
+    new Set([...Object.keys(L), ...Object.keys(r)]).forEach(k => {
+      if (JSON.stringify(L[k]) !== JSON.stringify(r[k])) { if (L[k] === undefined) delete res[k]; else res[k] = L[k]; }
+    });
+    out.push(res);
+  });
+  local.forEach(L => {
+    if (seen.has(L.id)) return;
+    const R = ref.get(L.id);
+    if (R === undefined) out.push(L);                           // 이 기기에서 새로 만든 일정
+    else if (JSON.stringify(L) !== R) dropped.push(L);          // 다른 사람이 지운 일정 (이 기기에서 고친 내용은 저장 안 됨)
+  });
+  return { list: JSON.parse(JSON.stringify(out)), dropped };
+}
+function noteDropped(d) {
+  if (!d || !d.length) return;
+  setTimeout(() => alert(`다른 분이 이미 지운 일정이라 이 기기에서 고친 내용은 저장하지 않았습니다.\n\n${d.map(x => '• ' + (x.customer || '(이름 없음)') + (x.visit ? ' ' + String(x.visit).replace('T', ' ') : '')).join('\n')}\n\n다시 필요하면 새로 등록해 주세요.`), 0);
+}
 
 let isSyncing = false;
 let resync = false;
+let lastLoad = 0;   // 마지막으로 서버에서 최신 내용을 받은 시각
 let currentFormReportImage = '';
 const formImages = [];   // 입력 화면에서 고른 새 사진들 [{data, tag}]
 let formPend = null;
@@ -1776,8 +1841,8 @@ function unlock() {
 /* 로그아웃: 이 기기에 남은 일정·직원 자료도 지움 */
 function forceLogout(msg) {
   authToken = ''; me = null;
-  [localStorage, sessionStorage].forEach(st => { try { [TOKEN_KEY, ME_KEY, STORE_KEY, EMP_KEY, DRAFT_KEY].forEach(k => st.removeItem(k)); } catch (e) {} });
-  schedules = []; employees = [];
+  [localStorage, sessionStorage].forEach(st => { try { [TOKEN_KEY, ME_KEY, STORE_KEY, BASE_KEY, EMP_KEY, DRAFT_KEY].forEach(k => st.removeItem(k)); } catch (e) {} });
+  schedules = []; employees = []; baseMap = new Map();
   document.querySelectorAll('.modal.show').forEach(m => m.classList.remove('show'));
   try { clearForm(); } catch (e) {}
   applyRole(); renderEmp(); renderCalendar(); render();
@@ -2467,8 +2532,8 @@ $('loginOther').onclick = () => {
     const tok = authToken;
     fetch(SCRIPT_URL, { method:'POST', body: JSON.stringify({ action:'logout', token: tok, device: deviceName() }) }).catch(() => {});
     authToken = ''; me = null;
-    [localStorage, sessionStorage].forEach(st => { try { [TOKEN_KEY, ME_KEY, STORE_KEY, EMP_KEY, DRAFT_KEY].forEach(k => st.removeItem(k)); } catch (e) {} });
-    schedules = []; employees = [];
+    [localStorage, sessionStorage].forEach(st => { try { [TOKEN_KEY, ME_KEY, STORE_KEY, BASE_KEY, EMP_KEY, DRAFT_KEY].forEach(k => st.removeItem(k)); } catch (e) {} });
+    schedules = []; employees = []; baseMap = new Map();
   }
   $('loginMsg').style.color = '';
   $('loginName').value = ''; $('loginPw').value = ''; $('loginPw2').value = '';
@@ -2480,6 +2545,18 @@ $('loginOther').onclick = () => {
 let bootCancelled = false;
 async function boot() {
   if (me && me.name) $('loginName').value = me.name;
+  if (authToken && me && me.name && schedules.length) {
+    // 1218 속도 개선: 이 기기에 저장된 자료로 화면을 먼저 보여 주고, 로그인 확인·최신 내용 받기는 뒤에서 동시에 진행
+    unlock(); showSync('🔄 최신 내용 확인 중...');
+    api('me').then(j => {
+      if (!j || !j.ok) return;
+      const changed = JSON.stringify(j.user) !== JSON.stringify(me);
+      storeLogin(authToken, j.user, !!localStorage.getItem(TOKEN_KEY));
+      if (changed) { applyRole(); renderCalendar(); render(); }
+    }).catch(() => {});
+    loadFromServer(); loadEmployees();
+    return;
+  }
   if (authToken) {
     $('loginMsg').style.color = '#1c7ed6';
     $('loginMsg').textContent = `🔄 ${me && me.name ? me.name + '님으로 ' : ''}자동 로그인 중...\n다른 사람이면 아래 [다른 사람으로 로그인]을 누르세요.`;
@@ -2508,7 +2585,7 @@ async function boot() {
 async function save() {
   checkNotify();
   try { checkNewlyDone(); } catch (e) {}
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(schedules)); } catch (e) {}
+  persistLocal();
   renderCalendar();
   render();
   if (!SCRIPT_URL || !authToken) return;
@@ -2519,30 +2596,40 @@ async function save() {
   try {
     // 새 사진의 시공 전/후 구분: 저장 뒤 새로 생긴 드라이브 사진 ID에 붙임
     const pendTags = schedules.filter(x => pendingPhotos(x).length).map(x => ({ id: x.id, tags: pendingPhotos(x).map(q => q.tag || ''), old: (x.reportImageIds || []).slice() }));
+    const atSend = snapMap(schedules);   // 보내는 순간의 이 기기 모습 (저장하는 동안 또 고친 것을 가려내려고)
+    // ① 서버 최신본을 먼저 받고 ② 이 기기에서 바뀐 칸만 얹어서 저장
+    const latestRaw = await api('list');
+    if (!Array.isArray(latestRaw)) throw new Error((latestRaw && latestRaw.error) || '불러오기 응답 형식 오류');
+    const m = mergeInto(normList(latestRaw), schedules, baseMap);
     const cur = new Set(schedules.map(x => x.id));
-    const deletedIds = [...knownIds].filter(id => !cur.has(id));
-    const saved = await api('save', { schedules, deletedIds });
+    const deletedIds = [...baseMap.keys()].filter(id => !cur.has(id));
+    const saved = await api('save', { schedules: m.list, deletedIds });
     if (!Array.isArray(saved)) throw new Error((saved && saved.error) || '저장 응답 형식 오류');
-    if (!resync) {
-      let tagged = false;
-      pendTags.forEach(pt => {
-        const it = saved.find(x => x.id === pt.id); if (!it || pendingPhotos(it).length) return;
-        const fresh = (it.reportImageIds || []).filter(id => !pt.old.includes(id));
-        if (!fresh.length) return;
-        it.photoTags = Object.assign({}, it.photoTags || {}); fresh.forEach((id, k) => { if (pt.tags[k]) it.photoTags[id] = pt.tags[k]; });
-        it.reportImageTag = ''; it.reportImagesTags = []; tagged = true;
-      });
-      if (tagged) resync = true;   // 구분 정보를 한 번 더 저장
-      schedules = saved; ensureIds(); rememberIds(schedules); takeNotifySnap();
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(schedules)); } catch (e) {}
-      renderCalendar(); render(); refreshPopups();
-    }
+    const savedN = normList(saved);
+    setBase(savedN);
+    lastLoad = Date.now();
+    let tagged = false;
+    pendTags.forEach(pt => {
+      const it = savedN.find(x => x.id === pt.id); if (!it || pendingPhotos(it).length) return;
+      const fresh = (it.reportImageIds || []).filter(id => !pt.old.includes(id));
+      if (!fresh.length) return;
+      it.photoTags = Object.assign({}, it.photoTags || {}); fresh.forEach((id, k) => { if (pt.tags[k]) it.photoTags[id] = pt.tags[k]; });
+      it.reportImageTag = ''; it.reportImagesTags = []; tagged = true;
+    });
+    const before = JSON.stringify(schedules);
+    schedules = mergeInto(savedN, schedules, atSend).list;   // 저장하는 동안 이 기기에서 또 고친 것은 남김
+    ensureIds(); takeNotifySnap(); persistLocal();
+    // 다른 사람이 바꾼 진행 상태는 '내가 처리완료로 바꿈' 알림(사진대지 만들기)을 띄우지 않음
+    if (statusSnap) savedN.forEach(x => { const me0 = atSend.get(x.id), mine = me0 ? (JSON.parse(me0).status || '') : ''; const now = schedules.find(y => y.id === x.id); if (now && (now.status || '') === (x.status || '') && (x.status || '') !== mine) statusSnap[x.id] = x.status || ''; });
+    if (tagged || hasLocalChanges()) resync = true;           // 남은 수정분(사진 구분 포함)을 한 번 더 저장
+    if (JSON.stringify(schedules) !== before) { renderCalendar(); render(); refreshPopups(); }
+    noteDropped(m.dropped);
     showSync("✅ 저장 완료! 구글 시트에 반영되었습니다");
     setSaveState('ok');
   } catch (err) {
     if (err.message === 'AUTH') { resync = false; return; }
-    if (err.message === 'FORBIDDEN') { resync = false; loadFromServer(); return; }
-    showSync("⚠️ 저장 실패 — 인터넷 확인 후 위쪽 [저장 실패]를 눌러 다시 저장하세요 (이 기기에는 임시 보관됨)");
+    if (err.message === 'FORBIDDEN') { resync = false; isSyncing = false; loadFromServer(true); return; }
+    showSync("⚠️ 저장 실패 — 인터넷 확인 후 위쪽 [저장 실패]를 눌러 다시 저장하세요 (이 기기에 보관했다가 다음에 앱을 열면 다시 저장합니다)");
     setSaveState('err');
   } finally {
     isSyncing = false;
@@ -2550,22 +2637,54 @@ async function save() {
   }
 }
 
-async function loadFromServer() {
+/* discard = true: 이 기기에서 고친 것을 버리고 서버 내용으로 (권한 없는 수정이 거절됐을 때) */
+async function loadFromServer(discard) {
   if (!SCRIPT_URL || isSyncing || !authToken) return;
   showSync("🔄 데이터 불러오는 중...");
   try {
-    const data = await api('list');
-    if (Array.isArray(data) && (data.length > 0 || !schedules.length || isAdmin())) {
-      schedules = data; ensureIds(); rememberIds(schedules); takeNotifySnap(); snapStatus();
-      localStorage.setItem(STORE_KEY, JSON.stringify(schedules));
-      renderCalendar(); render(); refreshPopups();
+    const raw = await api('list');
+    if (isSyncing) return;   // 불러오는 동안 저장이 시작됨 → 저장 쪽이 최신본을 다시 받음
+    if (Array.isArray(raw) && (raw.length > 0 || !schedules.length || isAdmin())) {
+      const data = normList(raw);
+      const m = discard ? { list: JSON.parse(JSON.stringify(data)), dropped: [] } : mergeInto(data, schedules, baseMap);
+      const before = JSON.stringify(schedules);
+      setBase(data);
+      lastLoad = Date.now();
+      schedules = m.list; ensureIds(); takeNotifySnap(); snapStatus();
+      persistLocal();
+      if (JSON.stringify(schedules) !== before) { renderCalendar(); render(); refreshPopups(); refreshEditForm(); }
+      noteDropped(m.dropped);
       showSync("✅ 최신 상태입니다");
       openFromLink();
+      if (hasLocalChanges()) { showSync("🔄 이 기기에 남아 있던 수정 내용을 저장합니다..."); save(); }   // 지난번에 저장 못 한 것
     }
     loadSharedBiz();
   } catch (err) { if (err.message !== 'AUTH') showSync("⚠️ 인터넷 연결 불안정"); }
 }
-window.onload = () => { boot(); };
+/* 수정 창이 열려 있는데 서버에서 그 일정이 바뀌면: 아직 아무것도 안 고쳤으면 새 내용으로 다시 채움
+   (이미 고치기 시작했으면 그대로 두고, 저장할 때 고친 칸만 반영됨) */
+function refreshEditForm() {
+  try {
+    if (!editingId || !$('editModal').classList.contains('show') || !editSnapshot || formSnap() !== editSnapshot) return;
+    const it = schedules.find(x => x.id === editingId);
+    if (!it) return;
+    setForm(it); editSnapshot = formSnap();
+  } catch (e) {}
+}
+/* 앱으로 돌아오거나 2분마다 최신 내용 받기 (입력 중이거나 창이 열려 있으면 건너뜀) */
+function autoRefresh(force) {
+  if (!authToken || !SCRIPT_URL || isSyncing || document.hidden || document.body.classList.contains('locked')) return;
+  if (!force && Date.now() - lastLoad < 20000) return;
+  const ae = document.activeElement;
+  if (!force && ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+  if (!force && document.querySelector('.modal.show')) return;
+  loadFromServer();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoRefresh(); });
+window.addEventListener('focus', () => autoRefresh());
+setInterval(() => autoRefresh(), 120000);
+// 1218 속도 개선: 사진·아이콘을 다 받을 때까지 기다리지 않고 화면 준비가 끝나면 바로 시작
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => boot()); else setTimeout(() => boot(), 0);
 
 let editingId = null;
 let currentYear = new Date().getFullYear();
@@ -2576,6 +2695,8 @@ function switchTab(tabId) {
   document.querySelectorAll('.tab-content').forEach(el => el.classList.toggle('active', el.id === 'tab-' + tabId));
   document.querySelectorAll('.tab-btn').forEach(el => el.classList.toggle('active', el.dataset.tab === tabId));
   if (tabId === 'calendar') renderCalendar();
+  if (tabId === 'manage') render();
+  if (tabId === 'quote') { try { renderQuoteList(); } catch (e) {} }
   if (tabId === 'receipt') renderRc();
   if (tabId === 'taxinv') renderTi();
   if (tabId === 'card') renderCd();
@@ -2606,6 +2727,10 @@ function calendarLatestIds() {
 }
 
 function renderCalendar() {
+  if (!tabOn('calendar')) {   // 1218: 캘린더 탭이 안 보이면 열린 팝업만 갱신
+    try { refreshPopups(); if (detailId && $('detailModal').classList.contains('show')) renderDetail(); } catch (e) {}
+    return;
+  }
   if (!selDate) selDate = todayStr();
   $('calTitle').textContent = `${currentYear}년 ${currentMonth + 1}월`;
   const calBody = $('calBody');
@@ -3473,9 +3598,39 @@ function updRcIdBox() {
   const t = $('receiptType').value;
   $('rcIdBox').style.display = isCashRc(t) ? 'block' : 'none';
   try { updBizBox(); } catch (e) {}
+  try { updRcNoBox(); } catch (e) {}
   $('rcId').placeholder = t === '지출증빙' ? '사업자등록번호 (예: 123-45-67890)' : '발급 번호 — 고객 연락처와 다를 때만 입력 (예: 가족 휴대폰)';
   $('rcIdHint').textContent = t === '지출증빙' ? ($('rcId').value.trim() ? '이 사업자번호로 발급합니다.' : '비워 두면 아래 사업자 정보의 사업자등록번호로 발급합니다.') : (($('rcId').value.trim() ? '이 번호로 발급합니다.' : '비워 두면 고객 연락처(' + ($('phone').value || '없음 → 국세청 지정번호 010-000-1234') + ')로 발급합니다.'));
 }
+/* 1218 추가: 수정 화면에서 입금 건별(계약금·중도금·잔금) 승인번호 보기·입력
+   현금영수증(소득공제·지출증빙) → {k}RcNo, 세금계산서 → {k}TiNo (각 메뉴의 승인번호 칸과 같은 값) */
+const formRcNo = {};
+function rcNoKind() { const t = $('receiptType').value; return t === '세금계산서' ? 'TiNo' : isCashRc(t) ? 'RcNo' : ''; }
+function updRcNoBox() {
+  const kind = rcNoKind(), box = $('rcNoBox'), rows = $('rcNoRows');
+  if (!box) return;
+  if (!kind) { box.style.display = 'none'; return; }
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('#rcNoRows')) return;   // 입력 중에는 다시 그리지 않음
+  rows.innerHTML = '';
+  let shown = 0;
+  PAY_PARTS.forEach(k => {
+    const amt = toNum(($(FIELD_IDS[k]) || {}).value), v = (formRcNo[k] || {})[kind] || '';
+    if (!amt && !v) return;
+    shown++;
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:6px;';
+    const lb = document.createElement('span'); lb.style.cssText = 'flex:0 0 auto;min-width:120px;font-size:.8rem;';
+    lb.textContent = PAY_LABEL[k] + (amt ? ' ' + amt.toLocaleString('ko-KR') + '원' : '');
+    const inp = document.createElement('input'); inp.type = 'text'; inp.value = v; inp.style.flex = '1';
+    inp.placeholder = kind === 'TiNo' ? '세금계산서 승인번호' : '현금영수증 승인번호';
+    inp.disabled = viewOnly();
+    inp.oninput = () => { (formRcNo[k] = formRcNo[k] || {})[kind] = inp.value.trim(); };
+    row.append(lb, inp); rows.appendChild(row);
+  });
+  if (!shown) rows.innerHTML = '<div class="hint" style="margin:0;">계약금·중도금·잔금 금액을 적으면 승인번호 칸이 생깁니다.</div>';
+  box.style.display = 'block';
+}
+$('scheduleForm').addEventListener('input', e => { if (!(e.target.closest && e.target.closest('#rcNoRows'))) updRcNoBox(); });
 $('receiptType').addEventListener('change', updRcIdBox);
 $('rcId').addEventListener('input', updRcIdBox);
 $('phone').addEventListener('input', () => { if ($('rcIdBox').style.display !== 'none') updRcIdBox(); });
@@ -3706,6 +3861,7 @@ function renderRc() {
   // 탭 배지
   const tb = document.querySelector('.tab-btn[data-tab="receipt"]');
   if (tb) tb.innerHTML = '🧾 현금영수증' + (todo.length ? ` <span class="rc-badge${late.length || today.length || before.length ? ' hot' : ''}">${todo.length}</span>` : '');
+  if (!tabOn('receipt')) return;   // 1218: 안 보이는 탭은 배지만 갱신
   // 안내 띠
   const msg = [];
   if (late.length) msg.push(`<b class="rc-over">⛔ 기한 지난 ${late.length}건</b> — 바로 발급하세요 (입금 후 10일 안이면 가산세 감면)`);
@@ -4418,6 +4574,7 @@ function renderTi() {
   const hot = late.length || soon.length;
   const tb = document.querySelector('.tab-btn[data-tab="taxinv"]');
   if (tb) tb.innerHTML = '📑 세금계산서' + (past.length ? ` <span class="rc-badge${hot ? ' hot' : ''}">${past.length}</span>` : '');
+  if (!tabOn('taxinv')) return;   // 1218: 안 보이는 탭은 배지만 갱신
   const sumOf = a => tiWon(a.reduce((x, g) => x + g.amt, 0)) + '원';
   const msg = [];
   if (late.length) msg.push(`<b class="rc-over">⛔ 발급 기한(다음 달 10일)이 지난 ${late.length}건</b> (${sumOf(late)}) — 바로 발급하세요. 확정신고 기한 안이면 가산세는 공급가액의 1%입니다.`);
@@ -4553,6 +4710,7 @@ function renderCd() {
   const late = all.filter(cdLate), wait = all.filter(r => !r.inAt);
   const tb = document.querySelector('.tab-btn[data-tab="card"]');
   if (tb) tb.innerHTML = '💳 카드정산' + (wait.length ? ` <span class="rc-badge${late.length ? ' hot' : ''}">${wait.length}</span>` : '');
+  if (!tabOn('card')) return;   // 1218: 안 보이는 탭은 배지만 갱신
   const sum = (a, f) => tiWon(a.reduce((x, r) => x + r[f], 0)) + '원';
   const mon = all.filter(r => (r.paidAt || '').slice(0, 7) === cur);
   const msg = [`이번 달(${+cur.slice(5)}월) 카드 매출 <b>${mon.length}건 ${sum(mon, 'amt')}</b> · 수수료 ${sum(mon, 'fee')} · 실입금 ${sum(mon, 'inAmt')}`];
@@ -4686,6 +4844,7 @@ function renderNr() {
   const wait = all.filter(r => !r.inAt), late = all.filter(nrLate), big = all.filter(r => r.big && !r.noAmt);
   const tb = document.querySelector('.tab-btn[data-tab="noreceipt"]');
   if (tb) tb.innerHTML = '🚫 증빙 미발행' + (wait.length ? ` <span class="rc-badge${late.length ? ' hot' : ''}">${wait.length}</span>` : '');
+  if (!tabOn('noreceipt')) return;   // 1218: 안 보이는 탭은 배지만 갱신
   const sum = a => tiWon(a.reduce((x, r) => x + r.amt, 0)) + '원';
   const mon = all.filter(r => (r.paidAt || '').slice(0, 7) === cur);
   const msg = [`이번 달(${+cur.slice(5)}월) 증빙 미발행 입금 <b>${mon.length}건 ${sum(mon)}</b> (현금 ${sum(mon.filter(r => r.m === '현금'))} · 계좌 ${sum(mon.filter(r => r.m === '계좌입금'))}) · 전체 ${all.length}건 ${sum(all)}`];
@@ -4765,6 +4924,7 @@ function getForm() {
     }
   }
   o.receiptIssued = $('receiptIssued').checked;
+  PAY_PARTS.forEach(k => { const r = formRcNo[k] || {}; o[k + 'RcNo'] = r.RcNo || ''; o[k + 'TiNo'] = r.TiNo || ''; });
   o['reportImageLink'] = currentFormReportImageLink;
   setPending(o, formImages);
   PAY_PARTS.forEach(k => {
@@ -4777,6 +4937,7 @@ function getForm() {
 }
 
 function setForm(o) {
+  try { PAY_PARTS.forEach(k => { formRcNo[k] = { RcNo: o[k + 'RcNo'] || '', TiNo: o[k + 'TiNo'] || '' }; }); } catch (e) {}
   for (const k in FIELD_IDS) {
     if (k === 'status') continue;
     let val = o[k] || '';
@@ -5061,15 +5222,18 @@ document.addEventListener('mousedown', e => { if (hfPop && !e.target.closest('.h
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hfClose(); });
 $('listScroll').addEventListener('scroll', hfClose);
 
+/* 1218 속도 개선: 지금 보고 있는 탭만 다시 그림 (다른 탭은 탭을 누를 때 그림, 탭 배지 숫자는 항상 갱신) */
+const tabOn = id => { const el = $('tab-' + id); return !!el && el.classList.contains('active'); };
 function render() {
   const body = $('scheduleTableBody');
-  body.innerHTML = '';
-  renderFilter();
-  try { renderQuoteList(); } catch (e) {}
+  if (tabOn('quote')) { try { renderQuoteList(); } catch (e) {} }
   try { renderRc(); } catch (e) {}
   try { renderTi(); } catch (e) {}
   try { renderCd(); } catch (e) {}
   try { renderNr(); } catch (e) {}
+  if (!tabOn('manage')) return;
+  body.innerHTML = '';
+  renderFilter();
   const rows = schedules.filter(s => matchRow(s));
   $('count').textContent = schedules.length ? (isFiltered() ? `(${rows.length}/${schedules.length}건)` : `(${schedules.length}건)`) : '';
   if (!rows.length) {
@@ -5205,6 +5369,7 @@ function openEditModal(id) {
   lockView($('scheduleForm'));
   editSnapshot = formSnap();
   render();
+  if (Date.now() - lastLoad > 20000) loadFromServer();   // 1218: 수정 창을 열면 최신 내용을 한 번 더 받아 채움
 }
 function closeEditModal() {
   const m = $('editModal');
@@ -5395,7 +5560,21 @@ $('scheduleForm').addEventListener('submit', e => {
   const oldType = editingId ? ((schedules.find(s => s.id === editingId) || {}).receiptType || '') : '';
   if (editingId) {
     { const o = schedules.find(s => s.id === editingId); if (o && o.receiptType === '세금계산서') tiFix(o); }   // 수정해도 세금계산서 발급 기록 유지
-    schedules = schedules.map(s => s.id === editingId ? { ...s, ...data, id: editingId, reportAt: data.report ? (s.report !== data.report ? nowStr() : s.reportAt) : '', reportImageLink: data.reportImageLink || s.reportImageLink } : s);
+    // 1218 수정: 수정 창을 연 뒤 '내가 실제로 고친 칸'만 반영 (다른 사람이 그사이 바꾼 칸을 예전 값으로 덮지 않음)
+    let patch = data;
+    try {
+      if (editSnapshot) {
+        const snap = JSON.parse(editSnapshot); patch = {};
+        Object.keys(data).forEach(k => { if (JSON.stringify(data[k]) !== JSON.stringify(snap[k])) patch[k] = data[k]; });
+      }
+    } catch (er) { patch = data; }
+    schedules = schedules.map(s => {
+      if (s.id !== editingId) return s;
+      const extra = {};
+      if ('report' in patch) extra.reportAt = patch.report ? (s.report !== patch.report ? nowStr() : s.reportAt) : '';
+      if ('reportImageLink' in patch) extra.reportImageLink = patch.reportImageLink || s.reportImageLink;
+      return { ...s, ...patch, ...extra, id: editingId };
+    });
   } else {
     const dup = schedules.some(s => Object.keys(FIELD_IDS).every(k => (s[k] || '') === (data[k] || '')));
     if (dup && !confirm('똑같은 내용이 이미 등록되어 있습니다. 그래도 추가할까요?')) return;
@@ -6087,7 +6266,7 @@ async function loadFolderPhotos(s) {
     const live = schedules.find(x => x.id === s.id);
     if (live && j && Array.isArray(j.ids) && j.ids.length) {
       live.reportImageIds = j.ids;
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(schedules)); } catch (e) {}
+      persistLocal();
       render(); refreshPopups();
       if (detailId === live.id) renderDetail();
       if (pmId === live.id) showPhotoAt();
